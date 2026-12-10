@@ -1,3 +1,4 @@
+export {};
 type Session = {client:string;station:string;date:string};
 type Doc = {id:string;client:string;station:string;date:string;folio:string;files:{id:string;name:string}[]};
 type EventRow = {created_at:string;user:string;action:string;folio:string};
@@ -41,7 +42,7 @@ form('session').addEventListener('submit',event=>{
 });
 form('record').addEventListener('change',event=>{
   if(busy)return;
-  // Changing input after an uncertain submission is disallowed until retry or explicit session end.
+  // The backend must reject a changed payload using the same idempotency key.
   if((event.target as HTMLInputElement).name!=='files')return;
   cleanPreview();
   const input=form('record').elements.namedItem('files') as HTMLInputElement;
