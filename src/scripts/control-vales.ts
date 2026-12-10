@@ -99,9 +99,59 @@ form('auditFilters').addEventListener('submit',e=>{e.preventDefault();void loadA
 button('more').addEventListener('click',()=>{void loadDocs(true);});
 button('auditMore').addEventListener('click',()=>{void loadAudit(true);});
 for(const control of document.querySelectorAll<HTMLButtonElement>('[data-panel]'))control.addEventListener('click',()=>{
-  for(const panel of ['capture','archive','audit'])setHidden(panel,panel!==control.dataset.panel);
+  for(const panel of ['capture','archive','explorer','audit'])setHidden(panel,panel!==control.dataset.panel);
   for(const other of document.querySelectorAll<HTMLButtonElement>('[data-panel]'))other.classList.toggle('secondary',other!==control);
-  if(control.dataset.panel==='archive')void loadDocs();if(control.dataset.panel==='audit')void loadAudit();
+  if(control.dataset.panel==='explorer')void loadFolders();if(control.dataset.panel==='archive')void loadDocs();if(control.dataset.panel==='audit')void loadAudit();
 });
-void (async()=>{try{const me=await api<{authorized:boolean;csrf:string}>('/session');if(me.authorized!==true||!me.csrf)throw new Error('Se requiere acceso interno autorizado.');csrf=me.csrf;setHidden('module',false);status('Acceso interno verificado.');}catch(e){status('Módulo no disponible: '+message(e));}})();
+void (async()=>{try{const me=await api<{authorized:boolean;csrf:string}>('/session');if(me.authorized!==true||!me.csrf)throw new Error('Se requiere acceso interno autorizado.');csrf=me.csrf;setHidden('module',false);button('scanLocal').hidden=!(me as {local_scan?:boolean}).local_scan;status('Acceso interno verificado.');}catch(e){status('Módulo no disponible: '+message(e));}})();
 window.addEventListener('pagehide',cleanPreview);
+
+type FolderEntry={key:string;label:string;count:number;document?:Doc};
+let folderPath:{key:string;label:string}[]=[],folderItems:FolderEntry[]=[],folderCursor:string|null=null,folderVersion=0,listView=false;
+function navigateFolder(path:{key:string;label:string}[]){folderPath=path;el<HTMLInputElement>('folderSearch').value='';void loadFolders();}
+function drawFolders(){
+  const nav=el('folderPath');nav.replaceChildren();
+  const crumb=(label:string,depth:number)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>navigateFolder(folderPath.slice(0,depth)));nav.append(b);};
+  crumb('Clientes',0);folderPath.forEach((x,i)=>crumb('› '+x.label,i+1));button('folderBack').disabled=folderPath.length===0;
+  const box=el('folderItems');box.classList.toggle('list',listView);box.replaceChildren();
+  const q=el<HTMLInputElement>('folderSearch').value.trim().toLocaleLowerCase('es-MX');
+  for(const item of folderItems.filter(x=>x.label.toLocaleLowerCase('es-MX').includes(q))){
+    const tile=document.createElement(item.document?'article':'button');tile.className='folder-item';
+    const icon=document.createElement('strong');icon.textContent=item.document?'📄':'📁';icon.setAttribute('aria-hidden','true');
+    const label=document.createElement('span');label.textContent=item.label;tile.append(icon,label);
+    if(item.document){const d=item.document;for(const file of d.files){const a=document.createElement('a');a.href=base+'/documents/'+encodeURIComponent(d.id)+'/files/'+encodeURIComponent(file.id);a.textContent=file.name;a.target='_blank';a.rel='noopener noreferrer';tile.append(a);}}
+    else{(tile as HTMLButtonElement).type='button';const n=document.createElement('small');n.textContent=item.count+' comprobantes';tile.append(n);tile.addEventListener('click',()=>navigateFolder([...folderPath,{key:item.key,label:item.label}]));}
+    box.append(tile);
+  }
+  el('folderInfo').textContent=box.children.length+' elementos visibles'+(folderCursor?' · hay más resultados':'');
+}
+async function loadFolders(more=false){
+  const version=++folderVersion;
+  if(!more){folderItems=[];folderCursor=null;drawFolders();}
+  setHidden('folderMore',true);el('folderInfo').textContent='Consultando carpetas…';
+  try{
+    const params=new URLSearchParams();folderPath.forEach(x=>params.append('path',x.key));params.set('limit','50');if(more&&folderCursor)params.set('cursor',folderCursor);
+    const result=await api<Page<FolderEntry>>('/folders?'+params);if(version!==folderVersion)return;
+    folderItems.push(...result.items);folderCursor=result.next_cursor;drawFolders();setHidden('folderMore',!folderCursor);
+  }catch(e){if(version===folderVersion){el('folderInfo').textContent=message(e);setHidden('folderMore',!folderCursor);}}
+}
+button('folderHome').addEventListener('click',()=>navigateFolder([]));
+button('folderBack').addEventListener('click',()=>navigateFolder(folderPath.slice(0,-1)));
+button('folderRefresh').addEventListener('click',()=>{void loadFolders();});
+button('folderMore').addEventListener('click',()=>{void loadFolders(true);});
+button('folderView').addEventListener('click',()=>{listView=!listView;button('folderView').textContent=listView?'Vista de cuadrícula':'Vista de lista';drawFolders();});
+el('folderSearch').addEventListener('input',drawFolders);
+button('scanLocal').addEventListener('click',async()=>{
+  if(busy||!session)return;
+  busy=true;const controls=Array.from(form('record').querySelectorAll<HTMLInputElement|HTMLButtonElement>('input,button'));controls.forEach(x=>x.disabled=true);
+  status('Abriendo el controlador WIA en Windows…');
+  try{
+    const r=await fetch(base+'/scan',{method:'POST',headers:{'X-CSRF-Token':csrf},credentials:'same-origin',cache:'no-store',redirect:'error'});
+    if(!r.ok||!r.headers.get('content-type')?.startsWith('image/jpeg'))throw new Error('No se obtuvo una imagen del escáner. Revisa el controlador o importa el archivo de Canon.');
+    const input=form('record').elements.namedItem('files') as HTMLInputElement;
+    const transfer=new DataTransfer();for(const file of Array.from(input.files||[]))transfer.items.add(file);
+    transfer.items.add(new File([await r.blob()],'escaneo-'+Date.now()+'.jpg',{type:'image/jpeg'}));input.files=transfer.files;
+    status('Escaneo recibido. Revisa el folio, los archivos y registra.');
+  }catch(e){status(message(e));}
+  finally{busy=false;controls.forEach(x=>x.disabled=false);(form('record').elements.namedItem('files') as HTMLInputElement).dispatchEvent(new Event('change',{bubbles:true}));}
+});
