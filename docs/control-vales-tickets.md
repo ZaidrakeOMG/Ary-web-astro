@@ -36,3 +36,35 @@ Primera prueba: instalar controlador Canon, digitalizar a color a 300 DPI con IJ
 3. Ejecutar npm ci, npm run check, npm run build, npm run test:integrity; verificar que el módulo interno no se publique ni aparezca en sitemap/menús públicos hasta autorización. Adaptar el control de rutas del build si procede.
 4. Probar autorización (anon y empleado sin permiso), filtros combinados, rangos, paginación, registro duplicado, fallo de red, reintento idempotente, archivos no válidos, descarga ajena, auditoría y escáner físico. Probar el portal de facturación sin emitir documentos reales.
 5. Tras revisión, integrar en el sistema interno y publicar por el procedimiento IIS del repositorio. No hay despliegue automático a IIS desde este commit.
+
+
+## Laboratorio local — actualización del 10 de diciembre de 2026
+
+La rama incorpora un explorador de carpetas (cliente, año, mes, estación, día, folio) con cuadrícula/lista, navegación, búsqueda sobre elementos cargados, conteos y descarga. El endpoint GET /api/control-documental/folders acepta parámetros path repetidos, cursor y limit. Devuelve {items:[{key,label,count,document?}],next_cursor}. Las claves se resuelven en el servidor; no son rutas de disco enviadas por el operador.
+
+El laboratorio Windows usa Flask y SQLite aislados, no Supabase. Guarda archivos por cliente/año/mes/estación/día/UUID en %LOCALAPPDATA%\ARY-Lab-Documentos (fuera del sitio). No cargar documentos reales ni exponer el servicio a la red. Se limita a 1000 registros. El acceso es un código aleatorio impreso al iniciar, solo en 127.0.0.1; no sustituye autenticación corporativa. Los registros de auditoría identifican al operador de laboratorio, no a empleados reales. Validación de firmas básica, no análisis antimalware. Descarga de archivos individual, no ZIP ni previsualización de PDF integrada todavía.
+
+### Preparar una copia de pruebas en Windows (CMD)
+
+No ejecutar en la carpeta de IIS. Usar una copia nueva y separada del repositorio.
+
+    git clone --branch feat/control-vales-tickets https://github.com/ZaidrakeOMG/Ary-web-astro.git ARY-Documentos-Lab
+    cd ARY-Documentos-Lab
+    npm ci
+    npm run build
+    py -m venv .venv
+    .venv\Scripts\python.exe -m pip install -r tools/control_documental_lab_requirements.txt
+    .venv\Scripts\python.exe tools\control_documental_lab.py
+
+Abrir http://127.0.0.1:8765 en la misma PC e introducir el código impreso en la consola. Si el repositorio ya está clonado para pruebas, actualizar esa rama con git pull --ff-only. No publicar esta rama en IIS.
+
+### Al conectar el Canon LiDE 300
+
+1. Instalar los controladores oficiales de Canon para Windows y comprobar un escaneo a color en IJ Scan Utility. Elegir 300 DPI si el diálogo lo permite.
+2. Conectar USB; iniciar el laboratorio desde una sesión interactiva de Windows, no como servicio de sistema.
+3. Elegir cliente ficticio, estación y fecha. Pulsar Escanear con Canon / WIA. Seleccionar el escáner y configuración de color/resolución en el diálogo de Windows. Si falla, importar el JPG/PDF de IJ Scan Utility.
+4. Colocar vale y ticket sin superposición. Capturar el folio a mano; asociar archivos y registrar. Continuar escaneando con el mismo contexto.
+5. Consultar el folio en Bitácoras, explorar carpetas, descargar, comprobar Movimientos y reiniciar el laboratorio para comprobar persistencia.
+6. Probar ticket girado, varios colores, cancelación de diálogo, USB desconectado, duplicado y reintento. Todavía no hay separación automática de múltiples pares, OCR, rotación automática ni confirmación de funcionamiento físico. No guardar varios folios distintos en una sola captura.
+
+No se ha instalado ni ejecutado el software en la PC del operador desde GitHub. La integración final requiere identificar proyecto y autorización de Supabase, usuarios reales, políticas RLS y almacenamiento privado, validar rutas/estaciones, realizar pruebas de hardware y publicar posteriormente por el procedimiento del sistema interno.
