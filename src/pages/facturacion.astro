@@ -47,10 +47,10 @@ import { core, scriptHash } from '../lib/billing.mjs';
     </aside>
     <section class="billing-shell" aria-label="Trámites de facturación">
       <div id="tabs" class="tabs" role="tablist" aria-label="Elige tu trámite">
-        <button id="tab-factura" class="tab" type="button" role="tab" aria-controls="panel-factura" aria-selected="false" tabindex="-1"><span class="tab-symbol"><Icon name="receipt" size={23}/></span><span><strong>Facturar ticket</strong><small>Ya estoy registrado</small></span></button>
-        <button id="tab-alta" class="tab" type="button" role="tab" aria-controls="panel-alta" aria-selected="true"><span class="tab-symbol"><Icon name="person" size={23}/></span><span><strong>Alta de cliente</strong><small>Es mi primera vez</small></span></button>
+        <button id="tab-factura" class="tab" type="button" role="tab" aria-controls="panel-factura" aria-selected="true" tabindex="0"><span class="tab-symbol"><Icon name="receipt" size={23}/></span><span><strong>Facturar ticket</strong><small>Ya estoy registrado</small></span></button>
+        <button id="tab-alta" class="tab" type="button" role="tab" aria-controls="panel-alta" aria-selected="false" tabindex="-1"><span class="tab-symbol"><Icon name="person" size={23}/></span><span><strong>Alta de cliente</strong><small>Es mi primera vez</small></span></button>
       </div>
-      <section id="panel-factura" class="content" role="tabpanel" aria-labelledby="tab-factura" hidden>
+      <section id="panel-factura" class="content" role="tabpanel" aria-labelledby="tab-factura">
         <div class="form-title"><span class="overline">FACTURACIÓN EN LÍNEA</span><h2>Vamos con <em>tu factura.</em></h2><p>Completa los datos de tu compra. Los campos con * son obligatorios.</p></div>
 
         <aside class="billing-deadline" id="factura-plazo-aviso" aria-label="Aviso importante del plazo para facturar">
@@ -81,7 +81,7 @@ import { core, scriptHash } from '../lib/billing.mjs';
           <div id="error-factura" class="error" role="alert" tabindex="-1" hidden></div><div class="form-bottom"><p><Icon name="shield" size={17}/> Podrás revisar los datos antes de enviar.</p><button type="submit" class="btn btn-primary submit" disabled>Revisar y enviar <Icon name="arrow" size={18}/></button></div><p class="form-disclaimer">Recibir una solicitud no significa que la factura ya esté emitida. Consulta su avance con tu referencia.</p>
         </form>
       </section>
-      <section id="panel-alta" class="content" role="tabpanel" aria-labelledby="tab-alta">
+      <section id="panel-alta" class="content" role="tabpanel" aria-labelledby="tab-alta" hidden>
         <div class="form-title"><span class="overline">BIENVENIDO A ARY</span><h2>Primero, <em>tus datos.</em></h2><p>Sube tu constancia fiscal PDF original. El RFC, la razón social y la calle se toman del archivo.</p></div>
         <form id="form-alta" autocomplete="off"><fieldset class="fields"><legend class="sr-only">Datos para el alta de cliente</legend>
 <div class="form-group"><div class="group-heading"><span>01</span><div><h3>Tu registro</h3><p>Selecciona la estación y captura tus datos fiscales.</p></div></div><div class="fields-grid"><div class="field full"><label id="alta-estacion-label" for="alta-estacion">Estación<span class="required" aria-hidden="true">*</span></label><select aria-describedby="alta-estacion-hint" class="control station" id="alta-estacion" name="estacion" required="">

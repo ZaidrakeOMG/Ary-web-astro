@@ -44,7 +44,7 @@
   };
   const FACTURA_PROFILE_KEY = 'ary_factura_profile_v1';
   const FACTURA_FISCAL_KEY = 'ary_factura_fiscal_support_v1';
-  let csrf = '', serverSafe = true, ready = false, active = 'alta', busy = false, poll = null, receipt = null;
+  let csrf = '', serverSafe = true, ready = false, active = 'factura', busy = false, poll = null, receipt = null;
   let snapshots = {factura: null, alta: null};
   let reviewApproved = false;
   let assistanceSnapshot = null, lastReceipt = null;

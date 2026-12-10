@@ -174,6 +174,18 @@ def main():
                     page.keyboard.press('Escape')
                     expect(page.locator('#menuButton')).to_have_attribute('aria-expanded','false')
                 finish(page,f'layout:{route}:{width}x{height}')
+        # The billing page opens on the ticket form; both tabs remain available.
+        page=launch_page(b)
+        expect(page.locator('#tab-factura')).to_have_attribute('aria-selected','true')
+        expect(page.locator('#panel-factura')).to_be_visible()
+        expect(page.locator('#panel-alta')).to_be_hidden()
+        page.locator('#tab-alta').click()
+        expect(page.locator('#panel-alta')).to_be_visible()
+        expect(page.locator('#panel-factura')).to_be_hidden()
+        page.locator('#tab-factura').click()
+        expect(page.locator('#panel-factura')).to_be_visible()
+        assert not page._ary[1].sent
+        finish(page,'billing:default-ticket-and-tab-switching')
         # Success pathways, exact unchanged operational request fields and security headers.
         for kind in ['alta','factura']:
             api=API();page=launch_page(b,api=api);fill(page,kind)
