@@ -1,0 +1,61 @@
+---
+import { stations } from '../../data/site';
+---
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="robots" content="noindex,nofollow"/><meta name="referrer" content="no-referrer"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"/>
+<title>Control de Vales y Tickets | ARY</title>
+<style>
+:root{font:16px system-ui,sans-serif;color:#26212b;background:#f7f5f7;--accent:#951361}*{box-sizing:border-box}body{margin:0}header{background:#6e0f4e;color:white;padding:22px 5vw}header p{margin:4px 0}main{max-width:1180px;margin:auto;padding:24px}h1,h2,h3{margin:0 0 12px}nav{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 20px}section{background:white;border:1px solid #e7dfe5;border-radius:14px;padding:20px;margin-bottom:16px}button,input,select{font:inherit;padding:12px;border:1px solid #c9bfc7;border-radius:8px;min-width:0}button{cursor:pointer;background:var(--accent);color:white;border:0;font-weight:600}button.secondary{background:#eee8ed;color:#5a1744}button:disabled{opacity:.5;cursor:not-allowed}label{display:grid;gap:6px;font-weight:600}form,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;align-items:end}.wide{grid-column:1/-1}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.muted{color:#695d68}.notice{padding:12px;border-left:4px solid var(--accent);background:#fbf0f7;overflow-wrap:anywhere}#preview{display:flex;flex-wrap:wrap;gap:10px}#preview img{max-width:220px;max-height:180px;object-fit:contain;border:1px solid #ddd}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:10px;border-bottom:1px solid #eee;overflow-wrap:anywhere}.scroll{overflow:auto}small{display:block;color:#695d68}[hidden]{display:none!important}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d459ab;outline-offset:2px}
+</style>
+</head>
+<body>
+<header><strong>GASOLINERÍAS ARY · USO INTERNO</strong><h1>Control de Vales y Tickets</h1><p>Digitalización, archivo documental y bitácoras</p></header>
+<main>
+<p id="status" class="notice" role="status" aria-live="polite">Verificando acceso interno…</p>
+<div id="module" hidden>
+<nav aria-label="Apartados"><button type="button" data-panel="capture">Digitalizar</button><button type="button" class="secondary" data-panel="archive">Archivo / Bitácoras</button><button type="button" class="secondary" data-panel="audit">Movimientos</button></nav>
+<section id="capture">
+<h2>Nueva sesión de escaneo</h2><p class="muted">Escribe el cliente una sola vez; selecciona la estación y la fecha de los documentos.</p>
+<form id="session">
+<label>Cliente (nombre o número)<input name="client" required maxlength="160" autocomplete="off"/></label>
+<label>Estación<select name="station" required><option value="">Seleccionar</option>{stations.map(s=><option value={s.id}>{s.shortName}</option>)}</select></label>
+<label>Fecha del comprobante<input type="date" name="date" required/></label>
+<button type="submit">Iniciar sesión de escaneo</button>
+</form>
+<div id="entry" hidden>
+<p id="context" class="notice"></p>
+<h3>Capturar comprobante</h3>
+<p>Escanea el vale y el ticket con el programa del escáner y selecciona los archivos generados. Se conservan los originales a color. Si escaneas varios pares en una sola imagen, sepáralos antes de registrar cada folio.</p>
+<form id="record">
+<label>Folio del ticket<input name="folio" required maxlength="100" autocomplete="off"/></label>
+<label>Folio del vale (opcional)<input name="voucher" maxlength="100" autocomplete="off"/></label>
+<label class="wide">Archivos (PDF, JPG o PNG)<input name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required/></label>
+<div class="wide" id="preview" aria-label="Vista previa de archivos"></div>
+<button type="submit">Registrar comprobante</button>
+<button type="button" class="secondary" id="end">Finalizar sesión</button>
+</form>
+<div id="next" hidden><p>¿Deseas seguir escaneando para este cliente?</p><div class="actions"><button id="continue" type="button">Sí, continuar escaneando</button><button id="finish" class="secondary" type="button">Finalizar sesión</button></div></div>
+<p>Registrados en esta sesión: <strong id="count">0</strong></p>
+</div>
+</section>
+<section id="archive" hidden>
+<h2>Archivo de comprobantes</h2><p class="muted">Combina los filtros para encontrar los comprobantes archivados.</p>
+<form id="filters">
+<label>Folio del ticket<input name="folio" maxlength="100"/></label>
+<label>Cliente<input name="client" maxlength="160"/></label>
+<label>Estación<select name="station"><option value="">Todas</option>{stations.map(s=><option value={s.id}>{s.shortName}</option>)}</select></label>
+<label>Desde<input name="from" type="date"/></label><label>Hasta<input name="to" type="date"/></label>
+<button type="submit">Buscar</button><button type="reset" class="secondary">Limpiar filtros</button>
+</form><p id="resultInfo" role="status"></p>
+<div class="scroll"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Estación</th><th>Folio ticket</th><th>Archivos</th></tr></thead><tbody id="results"></tbody></table></div>
+<div class="actions"><button type="button" id="more" class="secondary" hidden>Ver más</button></div>
+</section>
+<section id="audit" hidden><h2>Bitácora de movimientos</h2><form id="auditFilters"><label>Desde<input name="from" type="date"/></label><label>Hasta<input name="to" type="date"/></label><label>Folio<input name="folio" maxlength="100"/></label><button>Consultar movimientos</button></form><p id="auditInfo" role="status"></p><div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Folio</th></tr></thead><tbody id="events"></tbody></table></div><button id="auditMore" class="secondary" type="button" hidden>Ver más</button></section>
+</div>
+</main>
+<script src="../../scripts/control-vales.ts"></script>
+</body></html>
