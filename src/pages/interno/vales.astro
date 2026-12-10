@@ -10,6 +10,7 @@ import { stations } from '../../data/site';
 <title>Control de Vales y Tickets | ARY</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#26212b;background:#f7f5f7;--accent:#951361}*{box-sizing:border-box}body{margin:0}header{background:#6e0f4e;color:white;padding:22px 5vw}header p{margin:4px 0}main{max-width:1180px;margin:auto;padding:24px}h1,h2,h3{margin:0 0 12px}nav{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 20px}section{background:white;border:1px solid #e7dfe5;border-radius:14px;padding:20px;margin-bottom:16px}button,input,select{font:inherit;padding:12px;border:1px solid #c9bfc7;border-radius:8px;min-width:0}button{cursor:pointer;background:var(--accent);color:white;border:0;font-weight:600}button.secondary{background:#eee8ed;color:#5a1744}button:disabled{opacity:.5;cursor:not-allowed}label{display:grid;gap:6px;font-weight:600}form,.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;align-items:end}.wide{grid-column:1/-1}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.muted{color:#695d68}.notice{padding:12px;border-left:4px solid var(--accent);background:#fbf0f7;overflow-wrap:anywhere}#preview{display:flex;flex-wrap:wrap;gap:10px}#preview img{max-width:220px;max-height:180px;object-fit:contain;border:1px solid #ddd}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:10px;border-bottom:1px solid #eee;overflow-wrap:anywhere}.scroll{overflow:auto}small{display:block;color:#695d68}[hidden]{display:none!important}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d459ab;outline-offset:2px}
+.folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:14px 0}.folder-grid.list{grid-template-columns:1fr}.folder-item{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;background:#fff;color:#302532;border:1px solid #e3d8df;padding:14px;overflow-wrap:anywhere}.folder-item:hover{background:#fcf0f7;border-color:#951361}.folder-item strong{font-size:32px}.folder-grid.list .folder-item{flex-direction:row;align-items:center}.folder-item a{color:#78104f;overflow-wrap:anywhere}#folderPath{margin:12px 0}#folderPath button{background:#f6edf3;color:#78104f;padding:8px}#folderMore{margin-top:12px}
 </style>
 </head>
 <body>
@@ -17,7 +18,7 @@ import { stations } from '../../data/site';
 <main>
 <p id="status" class="notice" role="status" aria-live="polite">Verificando acceso interno…</p>
 <div id="module" hidden>
-<nav aria-label="Apartados"><button type="button" data-panel="capture">Digitalizar</button><button type="button" class="secondary" data-panel="archive">Archivo / Bitácoras</button><button type="button" class="secondary" data-panel="audit">Movimientos</button></nav>
+<nav aria-label="Apartados"><button type="button" data-panel="capture">Digitalizar</button><button type="button" class="secondary" data-panel="archive">Bitácoras</button><button type="button" class="secondary" data-panel="explorer">Explorador de documentos</button><button type="button" class="secondary" data-panel="audit">Movimientos</button></nav>
 <section id="capture">
 <h2>Nueva sesión de escaneo</h2><p class="muted">Escribe el cliente una sola vez; selecciona la estación y la fecha de los documentos.</p>
 <form id="session">
@@ -33,7 +34,7 @@ import { stations } from '../../data/site';
 <form id="record">
 <label>Folio del ticket<input name="folio" required maxlength="100" autocomplete="off"/></label>
 <label>Folio del vale (opcional)<input name="voucher" maxlength="100" autocomplete="off"/></label>
-<label class="wide">Archivos (PDF, JPG o PNG)<input name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required/></label>
+<div class="wide actions"><button type="button" id="scanLocal" class="secondary">Escanear con Canon / WIA (prueba local)</button><small>También puedes importar los archivos del programa Canon.</small></div><label class="wide">Archivos (PDF, JPG o PNG)<input name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required/></label>
 <div class="wide" id="preview" aria-label="Vista previa de archivos"></div>
 <button type="submit">Registrar comprobante</button>
 <button type="button" class="secondary" id="end">Finalizar sesión</button>
@@ -54,7 +55,13 @@ import { stations } from '../../data/site';
 <div class="scroll"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Estación</th><th>Folio ticket</th><th>Archivos</th></tr></thead><tbody id="results"></tbody></table></div>
 <div class="actions"><button type="button" id="more" class="secondary" hidden>Ver más</button></div>
 </section>
-<section id="audit" hidden><h2>Bitácora de movimientos</h2><form id="auditFilters"><label>Desde<input name="from" type="date"/></label><label>Hasta<input name="to" type="date"/></label><label>Folio<input name="folio" maxlength="100"/></label><button>Consultar movimientos</button></form><p id="auditInfo" role="status"></p><div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Folio</th></tr></thead><tbody id="events"></tbody></table></div><button id="auditMore" class="secondary" type="button" hidden>Ver más</button></section>
+<section id="explorer" hidden>
+<h2>Explorador de documentos</h2><p class="muted">Clientes › Año › Mes › Estación › Día › Comprobantes</p>
+<div class="actions"><button type="button" class="secondary" id="folderBack">← Atrás</button><button type="button" class="secondary" id="folderHome">Clientes</button><button type="button" class="secondary" id="folderRefresh">Actualizar</button><button type="button" class="secondary" id="folderView">Vista de lista</button></div>
+<nav id="folderPath" aria-label="Ruta de carpetas"></nav>
+<label>Buscar en esta carpeta<input id="folderSearch" type="search" placeholder="Nombre o folio"/></label>
+<p id="folderInfo" role="status"></p><div id="folderItems" class="folder-grid"></div><button type="button" class="secondary" id="folderMore" hidden>Ver más</button>
+</section><section id="audit" hidden><h2>Bitácora de movimientos</h2><form id="auditFilters"><label>Desde<input name="from" type="date"/></label><label>Hasta<input name="to" type="date"/></label><label>Folio<input name="folio" maxlength="100"/></label><button>Consultar movimientos</button></form><p id="auditInfo" role="status"></p><div class="scroll"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Folio</th></tr></thead><tbody id="events"></tbody></table></div><button id="auditMore" class="secondary" type="button" hidden>Ver más</button></section>
 </div>
 </main>
 <script src="../../scripts/control-vales.ts"></script>
