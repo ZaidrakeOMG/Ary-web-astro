@@ -145,6 +145,7 @@
     options($('factura-uso'), USOS_CFDI_WEB, '', usoCfdiWebValido($('factura-uso').value) ? $('factura-uso').value : 'G03');
   }
   function readFacturaProfile() {
+    if(!readSavedPDF())return {};
     try {
       const value = JSON.parse(localStore.get(FACTURA_PROFILE_KEY) || 'null');
       return value && typeof value === 'object' ? value : {};
@@ -179,10 +180,10 @@
       const v=JSON.parse(localStore.get(PDF_KEY)||'null');
       if(localStore.get(CONSENT_KEY)!=='yes'||!v||!Number.isFinite(v.until)||v.until<=Date.now()||
         typeof v.pdf!=='string'||v.pdf.length>2796220||!v.pdf.startsWith('JVBERi0')){
-        localStore.remove(PDF_KEY);return null;
+        localStore.remove(PDF_KEY);localStore.remove(FACTURA_PROFILE_KEY);localStore.remove(FACTURA_FISCAL_KEY);return null;
       }
       return v;
-    }catch(_){localStore.remove(PDF_KEY);return null;}
+    }catch(_){localStore.remove(PDF_KEY);localStore.remove(FACTURA_PROFILE_KEY);localStore.remove(FACTURA_FISCAL_KEY);return null;}
   }
   function syncPDF(){
     const saved=readSavedPDF();
@@ -307,6 +308,7 @@
     return out;
   }
   function rememberedFiscalSupport(email) {
+    if(!readSavedPDF())return {};
     try {
       const saved = JSON.parse(localStore.get(FACTURA_FISCAL_KEY) || 'null');
       if (!saved || typeof saved !== 'object') return {};
