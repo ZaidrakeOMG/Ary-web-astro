@@ -44,6 +44,8 @@
   };
   const FACTURA_PROFILE_KEY = 'ary_factura_profile_v1';
   const FACTURA_FISCAL_KEY = 'ary_factura_fiscal_support_v1';
+  const PDF_KEY='ary_constancia_recordada_v1', CONSENT_KEY='ary_recordar_consentimiento_v1';
+  const PDF_TTL=30*24*60*60*1000;
   let csrf = '', serverSafe = true, ready = false, active = 'factura', busy = false, poll = null, receipt = null;
   let snapshots = {factura: null, alta: null};
   let reviewApproved = false;
@@ -143,6 +145,7 @@
     options($('factura-uso'), USOS_CFDI_WEB, '', usoCfdiWebValido($('factura-uso').value) ? $('factura-uso').value : 'G03');
   }
   function readFacturaProfile() {
+    if(!readSavedPDF())return {};
     try {
       const value = JSON.parse(localStore.get(FACTURA_PROFILE_KEY) || 'null');
       return value && typeof value === 'object' ? value : {};
@@ -172,8 +175,88 @@
       $('factura-confirmacion').value = profile.correo;
     }
   }
+  function readSavedPDF(){
+    try{
+      const v=JSON.parse(localStore.get(PDF_KEY)||'null');
+      if(localStore.get(CONSENT_KEY)!=='yes'||!v||!Number.isFinite(v.until)||v.until<=Date.now()||
+        typeof v.pdf!=='string'||v.pdf.length>2796220||!v.pdf.startsWith('JVBERi0')){
+        localStore.remove(PDF_KEY);localStore.remove(FACTURA_PROFILE_KEY);localStore.remove(FACTURA_FISCAL_KEY);return null;
+      }
+      return v;
+    }catch(_){localStore.remove(PDF_KEY);localStore.remove(FACTURA_PROFILE_KEY);localStore.remove(FACTURA_FISCAL_KEY);return null;}
+  }
+  function syncPDF(){
+    const saved=readSavedPDF();
+    for(const kind of ['factura','alta']){
+      const input=$(kind+'-constancia'),status=$(kind+'-pdf-status');
+      const fresh=input.files?.[0];
+      input.required=!saved;
+      status.textContent=fresh?'PDF nuevo seleccionado: '+fresh.name:
+        saved?'Constancia recordada en este navegador. Verifica que corresponde a tu RFC; puedes sustituirla.':'Selecciona el PDF original del SAT.';
+    }
+    const toggle=$('rememberBilling');
+    const on=localStore.get(CONSENT_KEY)==='yes';
+    toggle.setAttribute('aria-pressed',String(on));
+    toggle.textContent='Recordar constancia y datos en este dispositivo: '+(on?'Sí':'No');
+  }
+  function forgetPDF(){
+    localStore.remove(PDF_KEY);localStore.remove(CONSENT_KEY);
+    localStore.remove(FACTURA_PROFILE_KEY);localStore.remove(FACTURA_FISCAL_KEY);
+    syncPDF();
+  }
+  function rememberPDF(values,profile){
+    if(localStore.get(CONSENT_KEY)!=='yes'||!values.constancia_pdf?.startsWith('JVBERi0'))return;
+    const record={pdf:values.constancia_pdf,until:Date.now()+PDF_TTL,
+      correo:clean(values.correo,254),estacion:clean(values.estacion,50),
+      regimen:clean(values.regimen_fiscal,3),telefono:clean(values.telefono,24)};
+    try{
+      localStorage.setItem(PDF_KEY,JSON.stringify(record));
+      if(values.tipo==='FACTURA')rememberFacturaProfile(values);
+      else localStore.set(FACTURA_PROFILE_KEY,JSON.stringify({correo:record.correo,estacion:record.estacion}));
+      rememberFiscalSupport(profile||{});
+    }catch(_){
+      forgetPDF();
+      $('rememberBilling').textContent='No se pudo guardar: almacenamiento no disponible';
+    }
+  }
+  function applySavedPDF(){
+    const v=readSavedPDF();
+    if(v){
+      for(const kind of ['factura','alta']){
+        const form=$('form-'+kind);
+        if(!form.elements.correo.value)form.elements.correo.value=v.correo||'';
+        if(!form.elements.correo_confirmacion.value)form.elements.correo_confirmacion.value=v.correo||'';
+        if(!form.elements.estacion.value&&[...form.elements.estacion.options].some(o=>o.value===v.estacion))form.elements.estacion.value=v.estacion;
+      }
+      if(regimenAltaValido(v.regimen))$('alta-regimen').value=v.regimen;
+      if(v.telefono)$('alta-telefono').value=v.telefono;
+    }
+    syncPDF();
+  }
+  $('rememberBilling').addEventListener('click',()=>{
+    if(busy||snapshots.factura||snapshots.alta)return;
+    if(localStore.get(CONSENT_KEY)==='yes'){forgetPDF();return;}
+    if(!window.confirm('¿Guardar tu constancia fiscal y preferencias por 30 días en este navegador? No lo hagas en un equipo compartido.'))return;
+    localStore.set(CONSENT_KEY,'yes');syncPDF();
+  });
+  for(const kind of ['factura','alta']){
+    $(kind+'-constancia').addEventListener('change',()=>{
+      // Selecting a new document discards the previous fiscal identity.
+      if($(kind+'-constancia').files?.[0]){
+        localStore.remove(PDF_KEY);localStore.remove(FACTURA_FISCAL_KEY);
+        localStore.remove(FACTURA_PROFILE_KEY);
+      }
+      syncPDF();
+    });
+  }
+  document.querySelectorAll('[data-forget-pdf]').forEach(b=>b.addEventListener('click',()=>{
+    if(busy||snapshots.factura||snapshots.alta)return;
+    forgetPDF();
+    for(const kind of ['factura','alta'])$(kind+'-constancia').value='';
+    syncPDF();
+  }));
   setCatalogs(INITIAL);
-  applyFacturaProfile();
+  applyFacturaProfile();applySavedPDF();
   function selectTab(name, focus = false) {
     if (busy || snapshots.factura || snapshots.alta) return;
     active = name;
@@ -225,6 +308,7 @@
     return out;
   }
   function rememberedFiscalSupport(email) {
+    if(!readSavedPDF())return {};
     try {
       const saved = JSON.parse(localStore.get(FACTURA_FISCAL_KEY) || 'null');
       if (!saved || typeof saved !== 'object') return {};
@@ -264,14 +348,14 @@
     link.target = '_blank'; link.rel = 'noopener noreferrer'; link.referrerPolicy = 'no-referrer';
     link.dataset.whatsapp = 'true';
     const note = document.createElement('p');
-    note.textContent = 'Abrirá WhatsApp con tu solicitud preparada. Revisa los datos y pulsa Enviar allí. Antes de emitir otra factura, ARY debe comprobar el resultado anterior.';
+    note.textContent = data.rechazo?'Abrirá WhatsApp con los datos del formulario para ayudarte a corregirlos.':'Abrirá WhatsApp con tu solicitud preparada. Revisa los datos y pulsa Enviar allí. Antes de emitir otra factura, ARY debe comprobar el resultado anterior.';
     const details = document.createElement('details');
     const summary = document.createElement('summary'); summary.textContent = 'Ver los datos que se compartirán';
     const preview = document.createElement('pre'); details.append(summary, preview);
     function prepare() {
       const local = dynamic ? currentFormSupport() : assistanceSnapshot || {};
       const backend = supportValues(data.asistencia?.datos || {});
-      if (backend.rfc && backend.razon_social) rememberFiscalSupport(backend);
+      if (backend.rfc && backend.razon_social && readSavedPDF()) rememberFiscalSupport(backend);
       const remembered = rememberedFiscalSupport(local.correo_destino || backend.correo_destino);
       const values = mergeSupport(remembered, local, backend);
       const unavailable = 'No disponible: la constancia no fue procesada';
@@ -288,7 +372,7 @@
         'Uso de CFDI: ' + (values.uso_cfdi || 'No capturado'),
         'Correo: ' + (values.correo_destino || 'No capturado'),
         'Error / motivo: ' + (clean(error || data.mensaje) || 'Solicito revisión del resultado.'),
-        'Antes de emitir otra factura, confirmen si este ticket ya fue timbrado. No autorizo duplicarlo.'
+        data.rechazo?'Esta solicitud fue rechazada antes de registrarse. Solicito ayuda para corregir los datos.':'Antes de emitir otra factura, confirmen si este ticket ya fue timbrado. No autorizo duplicarlo.'
       ];
       const message = lines.join('\n'); preview.textContent = message;
       link.href = 'https://wa.me/528711651404?text=' + encodeURIComponent(message);
@@ -297,9 +381,9 @@
     details.addEventListener('toggle', () => { if(details.open) prepare(); });
     holder.append(link,note,details); box.append(holder);
   }
-  function formError(kind, message) {
+  function formError(kind, message, rejected=false) {
     const box = $('error-'+kind); box.textContent = message; box.hidden = false;
-    if(kind === 'factura') showWhatsApp(box, {}, message);
+    if(kind === 'factura') showWhatsApp(box, rejected?{estado:'SOLICITUD RECHAZADA ANTES DE REGISTRO',rechazo:true}:{}, message);
     box.focus();
   }
   function storeReceipt(data) {
@@ -411,7 +495,7 @@
     ['factura','alta'].forEach(kind => { const form=$('form-'+kind);form.reset();form.querySelector('fieldset').disabled=false;$('error-'+kind).hidden=true; });
     snapshots={factura:null,alta:null};assistanceSnapshot=null;lastReceipt=null;reviewApproved=false;ids={factura:id(),alta:id()};
     document.querySelectorAll('#error-factura .ary-whatsapp,#statusError .ary-whatsapp,#finalResult .ary-whatsapp').forEach(el=>el.remove());
-    setCatalogs(INITIAL);applyFacturaProfile();$('receipt').hidden=true;$('tabs').hidden=false;selectTab('alta',true);
+    setCatalogs(INITIAL);applyFacturaProfile();applySavedPDF();$('receipt').hidden=true;$('tabs').hidden=false;selectTab('factura',true);
   });
   $('reviewBack').addEventListener('click', () => { reviewApproved=false; $('reviewDialog').close(); });
   $('reviewConfirm').addEventListener('click', () => { reviewApproved=true; $('reviewDialog').close(); $('form-factura').requestSubmit(); });
@@ -419,8 +503,10 @@
 
   $('clearRememberedBilling')?.addEventListener('click', () => {
     if(!window.confirm('¿Borrar los datos de facturación recordados en este dispositivo?')) return;
-    localStore.remove(FACTURA_PROFILE_KEY);
-    localStore.remove(FACTURA_FISCAL_KEY);
+    if(busy||snapshots.factura||snapshots.alta)return;
+    forgetPDF();
+    for(const kind of ['factura','alta']){$(kind+'-constancia').value='';$('form-'+kind).elements.correo.value='';$('form-'+kind).elements.correo_confirmacion.value='';}
+    $('alta-estacion').value='';$('alta-regimen').value='';$('alta-telefono').value='';syncPDF();
     for (const id of ['factura-estacion','factura-pago']) $(id).value = '';
     $('factura-uso').value = 'G03';
     $('factura-correo').value = '';
@@ -519,6 +605,7 @@
       const email=form.elements.correo, confirmation=form.elements.correo_confirmacion;
       confirmation.setCustomValidity(email.value.trim() === confirmation.value.trim() ? '' : 'Los dos correos deben coincidir.');
       if(kind==='factura') configureTicketDate();
+      syncPDF();
       if(!form.reportValidity()) return;
       if(kind==='factura' && (!ticketFoto || ticketFoto.archivo!==$('factura-foto-ticket').files?.[0] || $('factura-ticket').value!==ticketFoto.folio)) {
         formError(kind,'Primero sube una foto clara de todo el código de barras y espera a que se lea el folio.'); return;
@@ -534,8 +621,8 @@
       if(kind==='factura') { values.ticket=ticketFoto.folio; values.foto_ticket=ticketFoto.base64; values.modo_ticket='codigo_barras'; delete values.foto_archivo; }
       values.tipo=kind==='factura' ? 'FACTURA' : 'ALTA'; values.confirmado=form.elements.confirmado.checked;
       if(kind === 'factura') assistanceSnapshot = supportValues(values);
-      try { values.constancia_pdf=await leerConstancia(form.elements.constancia_archivo.files[0]); }
-      catch(error) { formError(kind,error.message); return; }
+      try { const fresh=form.elements.constancia_archivo.files[0];values.constancia_pdf=fresh?await leerConstancia(fresh):readSavedPDF()?.pdf;if(!values.constancia_pdf)throw new Error('Adjunta el PDF original de la constancia fiscal.'); }
+      catch(error) { formError(kind,error.message,true); return; }
       delete values.constancia_archivo;
       if(kind==='factura' && !ticketDateIsAllowed(values.fecha_ticket)) {
         formError(kind,'Para evitar rechazos de Polaris, selecciona hoy o cualquiera de los dos días anteriores del mismo mes. Si compraste hace tres días, consulta al área de facturación por la hora exacta.'); return;
@@ -549,15 +636,12 @@
     try {
       const sent = snapshots[kind];
       const data=await call('/solicitudes',sent,{'X-ARY-Request-Id':ids[kind], 'X-ARY-Mode':serverSafe?'seguro':'real'});
-      if(kind === 'factura') {
-        rememberFacturaProfile(sent);
-        rememberFiscalSupport(data.perfil_local || {});
-      }
+      rememberPDF(sent,data.perfil_local || {});
       storeReceipt(data);snapshots[kind]=null;renderReceipt(data);$('receipt').focus();
     } catch(error) {
       const certain=error.status && error.status < 500;
       if(certain || error.status===503) { snapshots[kind]=null;storage.remove('ary_portal_pendiente');form.querySelector('fieldset').disabled=false; }
-      formError(kind, certain || error.status===503 ? error.message : 'No se confirmó la recepción. Conservé el mismo envío para evitar duplicarlo. Pulsa «Confirmar recepción» sin cambiar los datos.');
+      formError(kind, certain || error.status===503 ? error.message : 'No se confirmó la recepción. Conservé el mismo envío para evitar duplicarlo. Pulsa «Confirmar recepción» sin cambiar los datos.',error.status===400);
     } finally {
       busy=false;button.disabled=!ready;
       button.textContent=snapshots[kind] ? 'Confirmar recepción' : kind==='factura' ? 'Enviar solicitud →' : 'Solicitar alta →';
@@ -572,7 +656,7 @@
     try {
       const data=await call('/opciones');
       if(!data.csrf || !Array.isArray(data.estaciones)) throw new Error('Respuesta del portal no válida.');
-      csrf=data.csrf;serverSafe=data.modo_seguro===true;setCatalogs(data);applyFacturaProfile();ready=data.aceptando===true;
+      csrf=data.csrf;serverSafe=data.modo_seguro===true;setCatalogs(data);applyFacturaProfile();applySavedPDF();ready=data.aceptando===true;
       $('modeBanner').hidden=!data.modo_seguro;
       $('connection').textContent=ready ? 'Conectado al portal' : 'Recepción pausada';$('connection').dataset.state=ready?'ok':'error';
       document.querySelectorAll('.submit').forEach(button => button.disabled=!ready);
