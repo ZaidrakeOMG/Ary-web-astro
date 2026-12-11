@@ -69,6 +69,9 @@ assert.ok(runtime.includes("options($('alta-regimen')") && runtime.includes('reg
 assert.ok(/<input\b[^>]*id="factura-ticket"[^>]*readonly/.test(billing),'Manual folio editing must be disabled');
 assert.ok(/<input\b[^>]*id="factura-foto-ticket"[^>]*required/.test(billing),'Photo upload must be required');
 assert.ok(runtime.includes("call('/validar-ticket'"),'The new OCR endpoint is missing');
+assert.ok(billing.includes('id="rememberBilling"')&&billing.includes('id="factura-pdf-status"')&&billing.includes('id="alta-pdf-status"'),'Missing remembered PDF controls');
+assert.ok(runtime.includes("readSavedPDF()?.pdf")&&runtime.includes("rememberPDF(sent,data.perfil_local || {})"),'Remembered PDF must use the same validated submission');
+assert.ok(runtime.includes("fotoSecuencia++; ticketFoto=null;")&&runtime.includes("$('factura-ticket').value=''"),'Each new request must discard previous ticket');
 assert.ok(runtime.includes('values.foto_ticket=ticketFoto.base64'),'Final submission must carry photo for server revalidation');
 for(const id of [...new Set([...originalCore.matchAll(/\$\('([^']+)'\)/g)].map(x=>x[1]))])assert.ok(billing.includes(`id="${id}"`),`Missing original event target: ${id}`);
 assert.ok(billing.includes('/client/ary-voice.js'),'Missing voice module at the IIS-safe public URL');
