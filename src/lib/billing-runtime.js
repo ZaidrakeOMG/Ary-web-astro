@@ -110,7 +110,8 @@
   function openFacturaReview(values) {
     $('reviewGrid').replaceChildren(
       reviewItem('Estación',selectedText($('factura-estacion'))),
-      reviewItem('Constancia fiscal','PDF adjunto: solo se utiliza el RFC para facturar; la calle no interviene. Si hay clientes duplicados, se requiere revisión'),
+      reviewItem('RFC',values.rfc || 'Se leerá del PDF'),
+      reviewItem('Constancia fiscal',values.constancia_pdf?'PDF adjunto':'No adjunta (RFC escrito y confirmado)'),
       reviewItem('Folio del ticket',values.ticket),
       reviewItem('Fecha del ticket',displayDate(values.fecha_ticket)),
       reviewItem('Forma de pago',selectedText($('factura-pago'))),
@@ -185,13 +186,31 @@
       return v;
     }catch(_){localStore.remove(PDF_KEY);localStore.remove(FACTURA_PROFILE_KEY);localStore.remove(FACTURA_FISCAL_KEY);return null;}
   }
+  const manualRFC = () => $('factura-identidad').value === 'manual';
+  function validarRFCManual(){
+    const rfc=$('factura-rfc'), confirm=$('factura-rfc-confirmacion'), status=$('factura-rfc-status');
+    const a=rfc.value.trim().toUpperCase(), b=confirm.value.trim().toUpperCase();
+    const formato=/^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/;
+    const manual=manualRFC(), valido=formato.test(a), iguales=valido && a===b;
+    rfc.setCustomValidity(manual && a && !valido?'Revisa el RFC: 12 o 13 caracteres y formato válido.':'');
+    confirm.setCustomValidity(manual && b && !iguales?'Los dos RFC deben coincidir exactamente.':'');
+    status.textContent=!a || !b?'Escríbelo nuevamente. Revisa que corresponda a tus datos fiscales.':
+      iguales?'Los RFC coinciden. Verifica que sea tu RFC registrado.':'Los RFC no coinciden o el formato no es válido.';
+    return manual && iguales;
+  }
   function syncPDF(){
-    const saved=readSavedPDF();
+    const saved=readSavedPDF(), manual=manualRFC();
+    for(const [id,field] of [['factura-rfc','factura-rfc-field'],['factura-rfc-confirmacion','factura-rfc-confirm-field']]){
+      $(field).hidden=!manual; $(id).disabled=!manual; $(id).required=manual;
+    }
+    validarRFCManual();
     for(const kind of ['factura','alta']){
       const input=$(kind+'-constancia'),status=$(kind+'-pdf-status');
       const fresh=input.files?.[0];
-      input.required=!saved;
+      const optional=kind==='factura' && manual;
+      input.required=!optional && !saved;
       status.textContent=fresh?'PDF nuevo seleccionado: '+fresh.name:
+        optional?'No es obligatorio adjuntar constancia; no se reutilizará un PDF recordado en este modo.':
         saved?'Constancia recordada en este navegador. Verifica que corresponde a tu RFC; puedes sustituirla.':'Selecciona el PDF original del SAT.';
     }
     const toggle=$('rememberBilling');
@@ -280,7 +299,8 @@
     $('menuButton').setAttribute('aria-expanded', String(open));
   });
   document.addEventListener('keydown', event => { if(event.key==='Escape') { $('mainNav').classList.remove('open'); $('menuButton').setAttribute('aria-expanded','false'); } });
-  document.querySelectorAll('.rfc').forEach(input => input.addEventListener('input', () => { input.value = input.value.toUpperCase(); }));
+  $('factura-identidad').addEventListener('change',()=>{reviewApproved=false;syncPDF();});
+  document.querySelectorAll('.rfc').forEach(input => input.addEventListener('input', () => { input.value = input.value.toUpperCase(); reviewApproved=false; validarRFCManual(); }));
   document.querySelectorAll('input[name="correo_confirmacion"]').forEach(input => input.addEventListener('input', () => input.setCustomValidity('')));
 
   async function call(path, body, headers = {}) {
@@ -338,8 +358,9 @@
     for (const key of ['estacion','ticket','fecha_ticket','forma_pago','uso_cfdi','correo']) {
       values[key] = form.elements.namedItem(key)?.value || '';
     }
+    if(manualRFC() && validarRFCManual()) values.rfc=$('factura-rfc').value.trim().toUpperCase();
     const local = supportValues(values);
-    return mergeSupport(rememberedFiscalSupport(local.correo_destino), local);
+    return manualRFC()?local:mergeSupport(rememberedFiscalSupport(local.correo_destino), local);
   }
   function showWhatsApp(box, data = {}, error = '', dynamic = false) {
     box.querySelectorAll('.ary-whatsapp').forEach(el => el.remove());
@@ -356,9 +377,11 @@
       const local = dynamic ? currentFormSupport() : assistanceSnapshot || {};
       const backend = supportValues(data.asistencia?.datos || {});
       if (backend.rfc && backend.razon_social && readSavedPDF()) rememberFiscalSupport(backend);
-      const remembered = rememberedFiscalSupport(local.correo_destino || backend.correo_destino);
+      const previous = rememberedFiscalSupport(local.correo_destino || backend.correo_destino);
+      const actual=backend.rfc || local.rfc;
+      const remembered = (actual && previous.rfc!==actual) || manualRFC()?{}:previous;
       const values = mergeSupport(remembered, local, backend);
-      const unavailable = 'No disponible: la constancia no fue procesada';
+      const unavailable = 'No disponible en esta solicitud';
       const lines = [
         'Hola, necesito ayuda con mi solicitud de facturación ARY.',
         'Referencia: ' + (clean(data.referencia,80) || 'No confirmada'),
@@ -620,8 +643,18 @@
       }
       if(kind==='factura') { values.ticket=ticketFoto.folio; values.foto_ticket=ticketFoto.base64; values.modo_ticket='codigo_barras'; delete values.foto_archivo; }
       values.tipo=kind==='factura' ? 'FACTURA' : 'ALTA'; values.confirmado=form.elements.confirmado.checked;
+      const manual=kind==='factura' && manualRFC();
+      if(manual){
+        if(!validarRFCManual()){formError(kind,'Escribe y confirma tu RFC correctamente.');return;}
+        values.rfc=values.rfc.trim().toUpperCase(); values.rfc_confirmacion=values.rfc_confirmacion.trim().toUpperCase();
+      }
       if(kind === 'factura') assistanceSnapshot = supportValues(values);
-      try { const fresh=form.elements.constancia_archivo.files[0];values.constancia_pdf=fresh?await leerConstancia(fresh):readSavedPDF()?.pdf;if(!values.constancia_pdf)throw new Error('Adjunta el PDF original de la constancia fiscal.'); }
+      try {
+        const fresh=form.elements.constancia_archivo.files[0];
+        const pdf=fresh?await leerConstancia(fresh):manual?null:readSavedPDF()?.pdf;
+        if(pdf)values.constancia_pdf=pdf;
+        else if(!manual)throw new Error('Adjunta el PDF original de la constancia fiscal.');
+      }
       catch(error) { formError(kind,error.message,true); return; }
       delete values.constancia_archivo;
       if(kind==='factura' && !ticketDateIsAllowed(values.fecha_ticket)) {
