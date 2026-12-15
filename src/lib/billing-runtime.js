@@ -111,7 +111,7 @@
     $('reviewGrid').replaceChildren(
       reviewItem('Estación',selectedText($('factura-estacion'))),
       reviewItem('RFC',values.rfc || 'Se leerá del PDF'),
-      reviewItem('Constancia fiscal',values.constancia_pdf?'PDF adjunto':'No adjunta (RFC escrito y confirmado)'),
+      reviewItem('Constancia fiscal',values.constancia_pdf?'PDF adjunto: solo se utiliza el RFC para facturar; la calle no interviene.':'No adjunta (RFC escrito y confirmado); la calle no interviene.'),
       reviewItem('Folio del ticket',values.ticket),
       reviewItem('Fecha del ticket',displayDate(values.fecha_ticket)),
       reviewItem('Forma de pago',selectedText($('factura-pago'))),
@@ -381,7 +381,7 @@
       const actual=backend.rfc || local.rfc;
       const remembered = (actual && previous.rfc!==actual) || manualRFC()?{}:previous;
       const values = mergeSupport(remembered, local, backend);
-      const unavailable = 'No disponible en esta solicitud';
+      const unavailable = manualRFC()?'No disponible en esta solicitud':'No disponible: la constancia no fue procesada';
       const lines = [
         'Hola, necesito ayuda con mi solicitud de facturación ARY.',
         'Referencia: ' + (clean(data.referencia,80) || 'No confirmada'),
