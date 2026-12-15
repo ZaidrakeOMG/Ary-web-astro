@@ -41,7 +41,7 @@ function contract(html){
    const a=attrs(x[2]);const item={tag:x[1],name:a.name,type:a.type||(x[1]==='input'?'text':'select')};
    for(const k of ['id','minlength','maxlength','pattern'])if(a[k]!==undefined)item[k]=a[k];
    item.required=a.required!==undefined;return item;
-  }).sort((a,b)=>a.name.localeCompare(b.name));
+  }).sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id));
  }
  return result;
 }
@@ -52,7 +52,12 @@ const ticketAnterior=camposFactura.find(x=>x.name==='ticket');
 assert.ok(ticketAnterior,'Missing original folio field');
 ticketAnterior.pattern='[0-9]{6,20}';
 camposFactura.push({tag:'input',name:'foto_archivo',type:'file',id:'factura-foto-ticket',required:true});
-camposFactura.sort((a,b)=>a.name.localeCompare(b.name));
+camposFactura.push({tag:'select',name:undefined,type:'select',id:'factura-identidad',required:false});
+camposFactura.push({tag:'input',name:'rfc',type:'text',id:'factura-rfc',maxlength:'13',required:false});
+camposFactura.push({tag:'input',name:'rfc_confirmacion',type:'text',id:'factura-rfc-confirmacion',maxlength:'13',required:false});
+camposFactura.sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id));
+assert.ok(runtime.includes("validarRFCManual()") && runtime.includes("input.required=!optional && !saved"),
+ 'Manual RFC and conditional PDF must be validated at submission');
 // Cambio intencional aprobado: el alta exige régimen fiscal SAT declarado
 // por la persona solicitante, sin asignar 601 por defecto.
 const camposAlta=esperado['form-alta'];
@@ -61,7 +66,7 @@ assert.ok(!camposAlta.some(x=>x.name==='regimen_fiscal'),'Legacy baseline alread
 camposAlta.push({tag:'select',name:'regimen_fiscal',type:'select',id:'alta-regimen',required:true});
 camposAlta.sort((a,b)=>a.name.localeCompare(b.name));
 assert.deepEqual(contract(billing),esperado,
- 'STOP: billing fields differ from the approved photo-ticket and SAT fiscal-regime changes');
+ 'STOP: billing fields differ from the approved photo-ticket, RFC capture and SAT fiscal-regime changes');
 assert.ok(/<select\b[^>]*id="alta-regimen"[^>]*name="regimen_fiscal"[^>]*\brequired\b/.test(billing),
  'The SAT regime select must be required on customer registration');
 assert.ok(runtime.includes("options($('alta-regimen')") && runtime.includes('regimenAltaValido(values.regimen_fiscal)'),
