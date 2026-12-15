@@ -165,7 +165,7 @@ def main():
                 if route=='/facturacion/':
                     page.locator('#tab-factura').click()
                     assert not page.evaluate('document.documentElement.scrollWidth>window.innerWidth+1')
-                    for control in page.locator('#form-factura .control').all():
+                    for control in page.locator('#form-factura .control:visible').all():
                         assert control.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)')>=16
                         assert control.bounding_box()['height']>=48
                 if width<700:
@@ -229,7 +229,25 @@ def main():
         page.locator('#form-factura .submit').click();page.wait_for_timeout(120)
         assert not api.sent
         assert not page.locator('#factura-constancia').evaluate('e=>e.validity.valid')
-        finish(page,'validation:constancia-pdf-obligatoria')
+        finish(page,'validation:constancia-pdf-si-se-elige-pdf')
+        api=API();page=launch_page(b,api=api);fill(page,'factura')
+        page.locator('#factura-constancia').set_input_files([])
+        page.locator('#factura-identidad').select_option('manual')
+        assert not page.locator('#factura-constancia').evaluate('e=>e.required')
+        page.locator('#factura-rfc').fill('sep1312171x9')
+        page.locator('#factura-rfc-confirmacion').fill('AAA010101AAA')
+        page.locator('#form-factura .submit').click()
+        assert not api.sent and not page.locator('#factura-rfc-confirmacion').evaluate('e=>e.validity.valid')
+        page.locator('#factura-rfc-confirmacion').fill('SEP1312171X9')
+        expect(page.locator('#factura-rfc-status')).to_contain_text('Los RFC coinciden')
+        page.locator('#form-factura .submit').click()
+        expect(page.locator('#reviewDialog')).to_be_visible()
+        assert 'SEP1312171X9' in page.locator('#reviewGrid').inner_text()
+        page.locator('#reviewConfirm').click()
+        expect(page.locator('#receipt')).to_be_visible()
+        assert len(api.sent)==1 and api.sent[0]['body']['rfc']==api.sent[0]['body']['rfc_confirmacion']=='SEP1312171X9'
+        assert 'constancia_pdf' not in api.sent[0]['body']
+        finish(page,'validation:rfc-manual-confirmado-sin-pdf')
         api=API();page=launch_page(b,api=api);fill(page)
         page.locator('#alta-confirmacion').fill('otro@example.com')
         page.locator('#form-alta .submit').click();page.wait_for_timeout(100)
