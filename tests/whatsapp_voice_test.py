@@ -121,6 +121,28 @@ def message(page,selector='#finalResult'):
     return parse_qs(url.query)['text'][0]
 
 
+def test_manual_rfc_without_pdf_and_mismatch_blocked(browser):
+    ctx,page,calls,_=setup(browser)
+    try:
+        fill(page)
+        page.locator('#factura-identidad').select_option('manual')
+        page.locator('#factura-constancia').set_input_files([])
+        assert not page.locator('#factura-constancia').evaluate('e=>e.required')
+        page.locator('#factura-rfc').fill('aaa010101aaa')
+        page.locator('#factura-rfc-confirmacion').fill('BBB010101BBB')
+        page.locator('#form-factura .submit').click()
+        assert not page.locator('#factura-rfc-confirmacion').evaluate('e=>e.validity.valid')
+        assert not any(c['path'].endswith('/solicitudes') for c in calls)
+        page.locator('#factura-rfc-confirmacion').fill('AAA010101AAA')
+        assert 'Los RFC coinciden' in page.locator('#factura-rfc-status').inner_text()
+        submit(page)
+        page.locator('#receipt').wait_for(state='visible')
+        sent=[c['body'] for c in calls if c['path'].endswith('/solicitudes')]
+        assert len(sent)==1 and sent[0]['rfc']==sent[0]['rfc_confirmacion']=='AAA010101AAA'
+        assert 'constancia_pdf' not in sent[0]
+    finally: ctx.close()
+
+
 def test_error_preserves_capture_and_reload(browser):
     ctx,page,calls,details=setup(browser)
     try:
@@ -235,8 +257,7 @@ def test_oils_notice_is_only_in_sidebar_and_guide_is_compact(browser):
 def test_invoice_guide_opens_on_entry_and_can_be_disabled(browser):
     ctx,page,calls,_=setup(browser)
     try:
-        assert page.locator('#ary-assistant-tour').is_hidden()
-        page.locator('#tab-factura').click()
+        # Facturación is the default tab; the desktop guide opens on entry.
         page.locator('#ary-assistant-tour').wait_for(state='visible')
         # The floating guide must not cover the new left-side control buttons.
         # The guide's exact pixel position can change with fonts and viewport.
