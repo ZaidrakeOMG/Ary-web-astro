@@ -58,11 +58,11 @@
     ],
     alta: [
       step('#alta-estacion', '1. Elige la estación', 'Selecciona la estación donde vas a solicitar tus facturas. Este registro corresponde a la estación elegida.'),
-      step('#alta-constancia', '2. Sube tu constancia fiscal', 'Adjunta el PDF digital original descargado desde el SAT (máximo 2 MB). El bot leerá RFC, razón social, calle e idCIF de 11 dígitos directamente del archivo; no tienes que capturarlos.'),
+      step('#alta-identidad', '2. Proporciona tus datos fiscales', 'Puedes adjuntar el PDF digital original del SAT (máximo 2 MB) o escribir y confirmar tu RFC, nombre o razón social y código postal fiscal. Selecciona también tu régimen fiscal.'),
       step('#alta-telefono', '3. Teléfono opcional', 'Puedes indicar un número de contacto con lada, pero este campo no es obligatorio.'),
       step('#alta-correo', '4. Escribe tu correo', 'Captura un correo al que tengas acceso y comprueba que esté bien escrito. Ahí podrás recibir información relacionada con tu registro.'),
       step('#alta-confirmacion', '5. Confirma tu correo', 'Escribe otra vez el mismo correo. Comprueba que las dos direcciones coincidan antes de continuar.'),
-      step('#form-alta input[name="confirmado"]', '6. Comprueba tus datos', 'Revisa la estación, el PDF de constancia adjunto y el correo. Marca tú mismo la casilla de confirmación cuando todo sea correcto.'),
+      step('#form-alta input[name="confirmado"]', '6. Comprueba tus datos', 'Revisa la estación, tus datos fiscales y el correo. Marca tú mismo la casilla de confirmación cuando todo sea correcto.'),
       step('#form-alta .submit', '7. Solicita tu alta', 'Cuando estés listo, pulsa “Solicitar mi alta” en el formulario. Ese botón sí envía tu solicitud; esta guía no lo presiona por ti. Espera la confirmación del registro antes de facturar.'),
       followUp
     ]

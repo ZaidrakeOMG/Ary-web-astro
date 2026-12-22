@@ -1,3 +1,8 @@
+## Alta manual sin adjuntar PDF
+
+El alta admite el PDF original del SAT o la captura manual de RFC (dos veces), nombre o razón social y código postal fiscal (5 dígitos). Ambas vías requieren estación, régimen fiscal y correo confirmado; teléfono opcional. En modo PDF Polaris conserva la consulta por idCIF. En modo manual el bot escribe y verifica los datos declarados; no consulta el SAT ni inventa datos. Si no puede verificar los campos de Polaris, no pulsa Aceptar. Probar en modo seguro en la VM antes de habilitar el registro real.
+Primero actualiza y reinicia el bot; el portal habilita la alternativa manual solo cuando el API anuncia `alta_rfc_manual: true`. Después vuelve a publicar el sitio Astro en IIS.
+
 # Grupo ARY — Astro Pro / Android · versión 2.0
 
 Sitio corporativo y portal de facturación con una sola identidad visual. La portada, estaciones, servicios, contacto y facturación están construidos con componentes Astro. No se incrusta ni se publica el diseño anterior.

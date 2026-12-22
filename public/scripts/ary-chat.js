@@ -122,7 +122,7 @@
   function localAnswer(text) {
     const q = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     if (/flot|flota/.test(q)) return 'Usa el botón Flotillas de la cabecera o “Abrir Flotillas” aquí abajo. Abre el portal empresarial en el puerto 4443. No puedo consultar tu saldo ni recuperar contraseñas; para eso contacta al equipo ARY.';
-    if (/idcif|constancia/.test(q)) return 'Para facturar si ya estás registrado, escribe tu RFC dos veces o adjunta tu constancia fiscal PDF (máximo 2 MB). Para el alta se requiere el PDF original del SAT con idCIF. No escribas esos datos en este chat.';
+    if (/idcif|constancia/.test(q)) return 'Para facturar si ya estás registrado, escribe tu RFC dos veces o adjunta tu constancia fiscal PDF (máximo 2 MB). Para el alta puedes adjuntar el PDF original del SAT o capturar tu RFC, nombre y código postal fiscal. No escribas esos datos en este chat.';
     if (/alta|registr/.test(q)) return 'Abre “Guía de alta”. Te acompaña para elegir la estación, completar el formulario y revisar tus datos. La solicitud y su confirmación se realizan en el portal, nunca desde este chat.';
     if (/estado|referencia|llego|recib|seguimiento/.test(q)) return 'Consulta el avance con tu referencia y “Actualizar estado” en el portal de facturación. Una referencia no significa que tu factura ya esté emitida. No puedo consultar trámites desde este chat.';
     if (/72\s*h/.test(q) || (/factur|ticket/.test(q) && /plazo|fecha|dias?|horas?|cuanto tiempo|hasta cuando|vence/.test(q))) {

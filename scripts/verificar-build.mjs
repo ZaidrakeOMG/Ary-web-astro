@@ -56,7 +56,7 @@ camposFactura.push({tag:'select',name:undefined,type:'select',id:'factura-identi
 camposFactura.push({tag:'input',name:'rfc',type:'text',id:'factura-rfc',maxlength:'13',required:false});
 camposFactura.push({tag:'input',name:'rfc_confirmacion',type:'text',id:'factura-rfc-confirmacion',maxlength:'13',required:false});
 camposFactura.sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id));
-assert.ok(runtime.includes("validarRFCManual()") && runtime.includes("input.required=!optional && !saved"),
+assert.ok(runtime.includes("validarRFCManual(kind)") && runtime.includes("input.required=!optional && !saved"),
  'Manual RFC and conditional PDF must be validated at submission');
 // Cambio intencional aprobado: el alta exige régimen fiscal SAT declarado
 // por la persona solicitante, sin asignar 601 por defecto.
@@ -64,7 +64,12 @@ const camposAlta=esperado['form-alta'];
 assert.ok(camposAlta,'Missing original customer registration form');
 assert.ok(!camposAlta.some(x=>x.name==='regimen_fiscal'),'Legacy baseline already has the new field');
 camposAlta.push({tag:'select',name:'regimen_fiscal',type:'select',id:'alta-regimen',required:true});
-camposAlta.sort((a,b)=>a.name.localeCompare(b.name));
+camposAlta.push({tag:'select',name:undefined,type:'select',id:'alta-identidad',required:false});
+camposAlta.push({tag:'input',name:'rfc',type:'text',id:'alta-rfc',maxlength:'13',required:false});
+camposAlta.push({tag:'input',name:'rfc_confirmacion',type:'text',id:'alta-rfc-confirmacion',maxlength:'13',required:false});
+camposAlta.push({tag:'input',name:'razon_social',type:'text',id:'alta-nombre',maxlength:'180',required:false});
+camposAlta.push({tag:'input',name:'codigo_postal',type:'text',id:'alta-cp',maxlength:'5',pattern:'[0-9]{5}',required:false});
+camposAlta.sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id));
 assert.deepEqual(contract(billing),esperado,
  'STOP: billing fields differ from the approved photo-ticket, RFC capture and SAT fiscal-regime changes');
 assert.ok(/<select\b[^>]*id="alta-regimen"[^>]*name="regimen_fiscal"[^>]*\brequired\b/.test(billing),

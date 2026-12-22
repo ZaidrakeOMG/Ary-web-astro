@@ -52,7 +52,7 @@ class API:
         body = call.get("body")
         if endpoint == "opciones":
             if self.scenario == "offline": return {"status": 502, "data": {"error": "Servidor de prueba no disponible"}}
-            return {"status": 200, "data": dict(CATALOG, csrf="MOCK-CSRF-NOT-PRODUCTION", modo_seguro=self.safe, aceptando=self.scenario != "paused")}
+            return {"status": 200, "data": dict(CATALOG, alta_rfc_manual=True, csrf="MOCK-CSRF-NOT-PRODUCTION", modo_seguro=self.safe, aceptando=self.scenario != "paused")}
         if endpoint == "validar-ticket":
             return {"status": 200, "data": {"folio": "123456"}}
         if endpoint == "solicitudes":
@@ -259,6 +259,24 @@ def main():
         expect(page.locator('#receipt')).to_be_visible()
         assert api.sent[0]['body']['telefono'] == ''
         finish(page,'alta:telefono-opcional')
+        # Alta manual: no se envía PDF recordado, se confirma RFC y se conserva código postal como texto.
+        api=API();page=launch_page(b,api=api);fill(page,'alta')
+        page.locator('#alta-identidad').select_option('manual')
+        assert page.locator('#alta-constancia').is_disabled() and not page.locator('#alta-constancia').evaluate('e=>e.required')
+        page.locator('#alta-rfc').fill('sep1312171x9')
+        page.locator('#alta-rfc-confirmacion').fill('AAA010101AAA')
+        page.locator('#alta-nombre').fill('EMPRESA DEMO')
+        page.locator('#alta-cp').fill('01234')
+        page.locator('#form-alta .submit').click()
+        assert not api.sent
+        page.locator('#alta-rfc-confirmacion').fill('SEP1312171X9')
+        page.locator('#form-alta .submit').click()
+        expect(page.locator('#receipt')).to_be_visible()
+        body=api.sent[0]['body']
+        assert body['rfc']==body['rfc_confirmacion']=='SEP1312171X9'
+        assert body['codigo_postal']=='01234' and body['razon_social']=='EMPRESA DEMO' and 'constancia_pdf' not in body
+        finish(page,'alta:datos-manuales-sin-pdf')
+
 
         # Documento obligatorio; sin PDF no debe transmitirse solicitud.
         api=API();page=launch_page(b,api=api);fill(page,'factura')

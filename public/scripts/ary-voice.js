@@ -164,6 +164,9 @@
   }
 
   function playRecorded(name, index, options = {}) {
+    // Los audios antiguos de estos pasos exigen PDF. Usar el texto nuevo con
+    // la voz del dispositivo hasta que se regenere el paquete de grabaciones.
+    if (name==='alta' && (index===1 || index===5)) return false;
     if (!preferRecording || !window.Audio) return false;
     stopListening(); stopSpeech(); prepareAudioPlayback();
     const filename = name + '-' + index + '.mp3';

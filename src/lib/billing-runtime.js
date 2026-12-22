@@ -184,28 +184,35 @@
       return v;
     }catch(_){localStore.remove(PDF_KEY);localStore.remove(FACTURA_PROFILE_KEY);localStore.remove(FACTURA_FISCAL_KEY);return null;}
   }
-  const manualRFC = () => $('factura-identidad').value === 'manual';
-  function validarRFCManual(){
-    const rfc=$('factura-rfc'), confirm=$('factura-rfc-confirmacion'), status=$('factura-rfc-status');
+  const manualRFC = (kind='factura') => $(kind+'-identidad').value === 'manual';
+  function validarRFCManual(kind='factura'){
+    const rfc=$(kind+'-rfc'), confirm=$(kind+'-rfc-confirmacion'), status=$(kind+'-rfc-status');
     const a=rfc.value.trim().toUpperCase(), b=confirm.value.trim().toUpperCase();
     const formato=/^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/;
-    const manual=manualRFC(), valido=formato.test(a), iguales=valido && a===b;
+    const manual=manualRFC(kind), valido=formato.test(a), iguales=valido && a===b;
     rfc.setCustomValidity(manual && a && !valido?'Revisa el RFC: 12 o 13 caracteres y formato válido.':'');
     confirm.setCustomValidity(manual && b && !iguales?'Los dos RFC deben coincidir exactamente.':'');
     status.textContent=!a || !b?'Escríbelo nuevamente. Revisa que corresponda a tus datos fiscales.':
-      iguales?'Los RFC coinciden. Verifica que sea tu RFC registrado.':'Los RFC no coinciden o el formato no es válido.';
+      iguales?'Los RFC coinciden. Verifica que sea tu RFC correcto.':'Los RFC no coinciden o el formato no es válido.';
     return manual && iguales;
   }
   function syncPDF(){
-    const saved=readSavedPDF(), manual=manualRFC();
-    for(const [id,field] of [['factura-rfc','factura-rfc-field'],['factura-rfc-confirmacion','factura-rfc-confirm-field']]){
-      $(field).hidden=!manual; $(id).disabled=!manual; $(id).required=manual;
-    }
-    validarRFCManual();
+    const saved=readSavedPDF();
     for(const kind of ['factura','alta']){
+      const manual=manualRFC(kind);
+      const fields=[[kind+'-rfc',kind+'-rfc-field'],[kind+'-rfc-confirmacion',kind+'-rfc-confirm-field']];
+      if(kind==='alta')fields.push(['alta-nombre','alta-nombre-field'],['alta-cp','alta-cp-field']);
+      for(const [id,field] of fields){
+        $(field).hidden=!manual; $(id).disabled=!manual; $(id).required=manual;
+      }
+      validarRFCManual(kind);
       const input=$(kind+'-constancia'),status=$(kind+'-pdf-status');
       const fresh=input.files?.[0];
-      const optional=kind==='factura' && manual;
+      const optional=manual;
+      if(kind==='alta'){
+        $('alta-pdf-field').hidden=manual;
+        input.disabled=manual;
+      }
       input.required=!optional && !saved;
       status.textContent=fresh?'PDF nuevo seleccionado: '+fresh.name:
         optional?'No es obligatorio adjuntar constancia; no se reutilizará un PDF recordado en este modo.':
@@ -297,8 +304,12 @@
     $('menuButton').setAttribute('aria-expanded', String(open));
   });
   document.addEventListener('keydown', event => { if(event.key==='Escape') { $('mainNav').classList.remove('open'); $('menuButton').setAttribute('aria-expanded','false'); } });
-  $('factura-identidad').addEventListener('change',()=>{reviewApproved=false;syncPDF();});
-  document.querySelectorAll('.rfc').forEach(input => input.addEventListener('input', () => { input.value = input.value.toUpperCase(); reviewApproved=false; validarRFCManual(); }));
+  for(const kind of ['factura','alta']){
+    $(kind+'-identidad').addEventListener('change',()=>{reviewApproved=false;syncPDF();});
+    for(const suffix of ['rfc','rfc-confirmacion'])$(kind+'-'+suffix).addEventListener('input',event=>{
+      event.target.value=event.target.value.toUpperCase();reviewApproved=false;validarRFCManual(kind);
+    });
+  }
   document.querySelectorAll('input[name="correo_confirmacion"]').forEach(input => input.addEventListener('input', () => input.setCustomValidity('')));
 
   async function call(path, body, headers = {}) {
@@ -642,15 +653,15 @@
       }
       if(kind==='factura') { values.ticket=ticketFoto.folio; values.foto_ticket=ticketFoto.base64; values.modo_ticket='codigo_barras'; delete values.foto_archivo; }
       values.tipo=kind==='factura' ? 'FACTURA' : 'ALTA'; values.confirmado=form.elements.confirmado.checked;
-      const manual=kind==='factura' && manualRFC();
+      const manual=manualRFC(kind);
       if(manual){
-        if(!validarRFCManual()){formError(kind,'Escribe y confirma tu RFC correctamente.');return;}
+        if(!validarRFCManual(kind)){formError(kind,'Escribe y confirma tu RFC correctamente.');return;}
         values.rfc=values.rfc.trim().toUpperCase(); values.rfc_confirmacion=values.rfc_confirmacion.trim().toUpperCase();
       }
       if(kind === 'factura') assistanceSnapshot = supportValues(values);
       try {
         const fresh=form.elements.constancia_archivo.files[0];
-        const pdf=fresh?await leerConstancia(fresh):manual?null:readSavedPDF()?.pdf;
+        const pdf=kind==='alta' && manual?null:fresh?await leerConstancia(fresh):manual?null:readSavedPDF()?.pdf;
         if(pdf)values.constancia_pdf=pdf;
         else if(!manual)throw new Error('Adjunta el PDF original de la constancia fiscal.');
       }
@@ -689,7 +700,10 @@
     try {
       const data=await call('/opciones');
       if(!data.csrf || !Array.isArray(data.estaciones)) throw new Error('Respuesta del portal no válida.');
-      csrf=data.csrf;serverSafe=data.modo_seguro===true;setCatalogs(data);applyFacturaProfile();applySavedPDF();ready=data.aceptando===true;
+      csrf=data.csrf;serverSafe=data.modo_seguro===true;
+      $('alta-identidad').querySelector('option[value=manual]').disabled=data.alta_rfc_manual!==true;
+      if(data.alta_rfc_manual!==true)$('alta-identidad').value='pdf';
+      setCatalogs(data);applyFacturaProfile();applySavedPDF();ready=data.aceptando===true;
       $('modeBanner').hidden=!data.modo_seguro;
       $('connection').textContent=ready ? 'Conectado al portal' : 'Recepción pausada';$('connection').dataset.state=ready?'ok':'error';
       document.querySelectorAll('.submit').forEach(button => button.disabled=!ready);
