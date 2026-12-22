@@ -46,7 +46,7 @@ Object.defineProperty(navigator,'permissions',{configurable:true,value:{
 """
 
 
-def setup(browser,state='REVISION_REQUERIDA',failure=None,voice=True,paused=False,mobile=False,ios=False):
+def setup(browser,state='REVISION_REQUERIDA',failure=None,voice=True,paused=False,mobile=False,ios=False,mostrar_invitacion=False):
     options={'viewport':{'width':390 if mobile else 1280,'height':844 if mobile else 900},'is_mobile':mobile,'has_touch':mobile}
     if ios:
         options['user_agent']='Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 Version/18.6 Mobile/15E148 Safari/604.1'
@@ -89,14 +89,19 @@ window.Audio=class {
     ctx.route('**/api/facturacion/**',api)
     ctx.route('https://wa.me/**',lambda route:route.abort())
     ctx.route('**/api/asistente',lambda route:route.fulfill(status=503,json={'error':'No AI in this test'}))
-    page=ctx.new_page(); page.goto(BASE+'/facturacion/',wait_until='networkidle')
+    page=ctx.new_page()
+    if mostrar_invitacion:
+        # Con la guía automática abierta el portal evita un segundo aviso.
+        # Minimizarla en la primera visita permite probar la invitación de voz.
+        page.once('domcontentloaded', lambda: page.locator('#ary-assistant-close').click())
+    page.goto(BASE+'/facturacion/',wait_until='networkidle')
     return ctx,page,calls,details
 
 
 def fill(page):
     page.locator('#tab-factura').click()
     page.locator('#factura-estacion').select_option('ARY V')
-    page.locator('#factura-constancia').set_input_files({'name':'prueba.pdf','mimeType':'application/pdf','buffer':b'%PDF-'+b'FAKE-TEST-ONLY'*30})
+    page.locator('#factura-constancia').set_input_files({'name':'prueba.pdf','mimeType':'application/pdf','buffer':b'%PDF-1.4\n'+b'FAKE-TEST-ONLY'*30})
     subir_ticket_simulado(page, '123456')
     today=page.evaluate("document.getElementById('factura-fecha').max")
     page.locator('#factura-fecha').fill(today)
@@ -203,8 +208,12 @@ def dismiss_voice_prompt(page):
 
 
 def open_chat(page):
-    dismiss_voice_prompt(page)
-    page.locator('#ary-assistant-launcher').click()
+    # La invitación puede aparecer al volver al menú, incluso después del primer clic.
+    page.add_locator_handler(page.locator('#ary-voice-prompt'), lambda: dismiss_voice_prompt(page))
+    if page.locator('#ary-assistant-panel').is_hidden():
+        page.locator('#ary-assistant-launcher').click()
+    if page.locator('#ary-assistant-home').is_hidden():
+        page.locator('#ary-assistant-menu').click()
     if not page.locator('#ary-chat').evaluate('(el)=>el.open'):
         page.locator('#ary-chat > summary').click()
     page.locator('#ary-voice-dictate').wait_for(state='visible')
@@ -232,6 +241,14 @@ def test_oils_notice_is_only_in_sidebar_and_guide_is_compact(browser):
             photo=page.locator('.billing-assistant-photo img')
             assert photo.is_visible()
             assert photo.get_attribute('src')=='/media/ary-3.webp'
+            if not mobile:
+                # Con la guía abierta los botones se fijan justo debajo del panel.
+                panel = page.locator('#ary-assistant-panel').bounding_box()
+                control = page.locator('#billing-guide-control').bounding_box()
+                assert control['y'] >= panel['y'] + panel['height']
+                assert control['y'] + control['height'] <= page.viewport_size['height']
+                page.locator('#ary-assistant-close').click()
+            # Al cerrar la guía, los botones vuelven a su lugar antes de la foto.
             assert photo.bounding_box()['y']>=page.locator('#billing-guide-voice').bounding_box()['y']+page.locator('#billing-guide-voice').bounding_box()['height']-1
             assert page.locator('.billing-oils strong').inner_text()=='¿Necesitas facturar aceites?'
             assert 'Los aceites no se facturan desde este portal' in page.locator('.billing-oils').inner_text()
@@ -291,7 +308,7 @@ def test_invoice_guide_opens_on_entry_and_can_be_disabled(browser):
 
 
 def test_voice_waits_for_user_permission(browser):
-    ctx,page,_,_=setup(browser)
+    ctx,page,_,_=setup(browser,mostrar_invitacion=True)
     try:
         page.locator('#ary-voice-prompt').wait_for(state='visible',timeout=5000)
         assert '¿Quieres ayuda por voz para facturar?' in page.locator('#ary-voice-prompt').inner_text()
@@ -302,7 +319,7 @@ def test_voice_waits_for_user_permission(browser):
 
 
 def test_enable_voice_narrates_guide_and_listens_for_next(browser):
-    ctx,page,calls,_=setup(browser)
+    ctx,page,calls,_=setup(browser,mostrar_invitacion=True)
     try:
         page.locator('#ary-voice-prompt').wait_for(state='visible',timeout=5000)
         page.locator('#ary-voice-enable').click()
@@ -326,7 +343,7 @@ def test_enable_voice_narrates_guide_and_listens_for_next(browser):
 
 
 def test_granted_voice_preference_does_not_request_microphone_again(browser):
-    ctx,page,_,_=setup(browser)
+    ctx,page,_,_=setup(browser,mostrar_invitacion=True)
     try:
         page.locator('#ary-voice-prompt').wait_for(state='visible',timeout=5000)
         page.locator('#ary-voice-enable').click()
@@ -347,7 +364,7 @@ def test_granted_voice_preference_does_not_request_microphone_again(browser):
 
 
 def test_missing_microphone_keeps_automatic_narration(browser):
-    ctx,page,_,_=setup(browser)
+    ctx,page,_,_=setup(browser,mostrar_invitacion=True)
     try:
         page.locator('#ary-voice-prompt').wait_for(state='visible',timeout=5000)
         page.evaluate("""Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{voiceCalls.permissionRequests++;throw new DOMException('Requested device not found','NotFoundError')}});0""")
@@ -434,7 +451,7 @@ def test_mobile_iphone_uses_real_mp3_without_speechsynthesis(browser):
     ctx,page,calls,_=setup(browser,mobile=True,ios=True)
     try:
         # Actual static media is shipped; the request must succeed without an API.
-        for name in ['factura-0.mp3','factura-11.mp3','alta-0.mp3','prueba-0.mp3']:
+        for name in ['factura-0.mp3','factura-4.mp3','factura-11.mp3','alta-0.mp3','prueba-0.mp3']:
             response=page.request.get(BASE+'/media/ary-guide-audio/'+name)
             assert response.status==200, name
             assert response.headers.get('content-type','').startswith('audio/'), name
@@ -484,7 +501,12 @@ def test_iphone_long_guide_is_spoken_in_short_parts(browser):
 def test_success_remembers_reusable_invoice_fields_only(browser):
     ctx,page,_,_=setup(browser)
     try:
-        fill(page); submit(page)
+        fill(page)
+        assert page.locator('#rememberBilling').get_attribute('aria-pressed') == 'false'
+        page.once('dialog', lambda dialog: dialog.accept())
+        page.locator('#rememberBilling').click()
+        assert page.locator('#rememberBilling').get_attribute('aria-pressed') == 'true'
+        submit(page)
         page.locator('#receipt').wait_for(state='visible')
         profile=page.evaluate("JSON.parse(localStorage.getItem('ary_factura_profile_v1'))")
         assert profile=={'estacion':'ARY V','forma_pago':'TARJETA DE DEBITO','uso_cfdi':'G03','correo':'prueba@example.com'}
