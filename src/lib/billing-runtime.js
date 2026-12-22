@@ -57,41 +57,36 @@
   const showLogo = () => { if(brandLogo.complete && brandLogo.naturalWidth > 0) { brandLogo.hidden = false; $('brandFallback').hidden = true; } };
   brandLogo.addEventListener('load', showLogo);
   showLogo();
-  // Polaris acepta como máximo 72 horas. Como el portal pide FECHA y no
-  // hora de compra, se muestran sólo hoy y los dos días anteriores; incluso
-  // su primera hora queda dentro de 72 h. El tercer día anterior podría
-  // exceder las 72 h y debe aclararse con el área de facturación.
+  // Se compara el día de las estaciones de ARY, aunque el teléfono esté en otra zona.
   const dateInput = $('factura-fecha');
-  function localISO(d) {
-    const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
-    return `${y}-${m}-${day}`;
-  }
+  const aryCalendar = new Intl.DateTimeFormat('es-MX', {
+    timeZone:'America/Mexico_City', year:'numeric', month:'2-digit', day:'2-digit'
+  });
   function ticketDateWindow() {
-    const today=new Date(); today.setHours(12,0,0,0);
-    const earliest=new Date(today); earliest.setDate(earliest.getDate()-2);
-    const firstOfMonth=new Date(today.getFullYear(),today.getMonth(),1,12);
-    if(earliest<firstOfMonth) earliest.setTime(firstOfMonth.getTime());
-    return {today,earliest};
+    const {year,month,day}=Object.fromEntries(
+      aryCalendar.formatToParts(new Date()).map(part=>[part.type,part.value])
+    );
+    const prefix=year+'-'+month+'-';
+    const firstDay=Math.max(1, Number(day)-3);
+    return {earliest:prefix+String(firstDay).padStart(2,'0'), today:prefix+day};
+  }
+  function ticketDateIsAllowed(value, range=ticketDateWindow()) {
+    // Con extremos del mismo mes, el orden ISO también descarta días inexistentes.
+    return /^\d{4}-\d{2}-\d{2}$/.test(value||'') && value>=range.earliest && value<=range.today;
   }
   function configureTicketDate() {
     if(!dateInput) return;
-    const {today,earliest}=ticketDateWindow();
-    dateInput.min=localISO(earliest); dateInput.max=localISO(today);
-    const hint=$('factura-fecha-hint');
-    if(hint) hint.textContent='Selecciona del '+displayDate(localISO(earliest))+
-      ' al '+displayDate(localISO(today))+
-      '. Si tu compra fue hace tres días y aún está dentro de 72 horas, consulta a Facturación.';
-    const fecha=dateInput.value;
-    dateInput.setCustomValidity(fecha && !ticketDateIsAllowed(fecha)
-      ? 'Esta fecha no está permitida. Selecciona una fecha dentro del intervalo mostrado.'
-      : '');
-  }
-  function ticketDateIsAllowed(value) {
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(value||'')) return false;
-    const picked=new Date(value+'T12:00:00');
-    if(Number.isNaN(picked.getTime()) || localISO(picked)!==value) return false;
-    const {today,earliest}=ticketDateWindow();
-    return picked>=earliest && picked<=today;
+    const range=ticketDateWindow();
+    dateInput.min=range.earliest;
+    dateInput.max=range.today;
+    const fechas=range.earliest===range.today
+      ? 'Solo tickets del '+displayDate(range.today)
+      : 'Tickets del '+displayDate(range.earliest)+' al '+displayDate(range.today);
+    $('factura-fechas-admitidas').textContent=fechas;
+    const invalid=dateInput.value && !ticketDateIsAllowed(dateInput.value,range);
+    const message=fechas+'. Si tu fecha queda fuera del plazo, comunícate con Facturación.';
+    $('factura-fecha-hint').textContent=invalid ? message : fechas+'. Selecciona la fecha de compra impresa en tu ticket.';
+    dateInput.setCustomValidity(invalid ? message : '');
   }
   function selectedText(select) {
     if(!select || select.selectedIndex<0) return '';
@@ -129,7 +124,10 @@
   // al volver a la pestaña y antes de usar el selector. No sustituir nunca
   // silenciosamente la fecha elegida por la persona.
   dateInput?.addEventListener('focus',configureTicketDate);
-  dateInput?.addEventListener('change',configureTicketDate);
+  dateInput?.addEventListener('input',configureTicketDate);
+  window.setInterval(()=>{
+    if(!document.hidden && dateInput && dateInput.max!==ticketDateWindow().today) configureTicketDate();
+  },60000);
   window.addEventListener('pageshow',configureTicketDate);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden) configureTicketDate();});
   function options(select, rows, placeholder = '', chosen = '') {
@@ -518,6 +516,7 @@
     ['factura','alta'].forEach(kind => { const form=$('form-'+kind);form.reset();form.querySelector('fieldset').disabled=false;$('error-'+kind).hidden=true; });
     snapshots={factura:null,alta:null};assistanceSnapshot=null;lastReceipt=null;reviewApproved=false;ids={factura:id(),alta:id()};
     document.querySelectorAll('#error-factura .ary-whatsapp,#statusError .ary-whatsapp,#finalResult .ary-whatsapp').forEach(el=>el.remove());
+    configureTicketDate();
     setCatalogs(INITIAL);applyFacturaProfile();applySavedPDF();$('receipt').hidden=true;$('tabs').hidden=false;selectTab('factura',true);
   });
   $('reviewBack').addEventListener('click', () => { reviewApproved=false; $('reviewDialog').close(); });
@@ -658,7 +657,8 @@
       catch(error) { formError(kind,error.message,true); return; }
       delete values.constancia_archivo;
       if(kind==='factura' && !ticketDateIsAllowed(values.fecha_ticket)) {
-        formError(kind,'Para evitar rechazos de Polaris, selecciona hoy o cualquiera de los dos días anteriores del mismo mes. Si compraste hace tres días, consulta al área de facturación por la hora exacta.'); return;
+        configureTicketDate();
+        formError(kind,$('factura-fecha-hint').textContent); return;
       }
       if(kind==='factura' && !reviewApproved) { openFacturaReview(values); return; }
       if(kind==='factura') reviewApproved=false;

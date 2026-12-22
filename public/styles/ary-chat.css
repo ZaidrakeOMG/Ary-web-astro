@@ -7,3 +7,23 @@
 /* On wide billing screens dock guided help in the sidebar, never over form actions.
    Keep the draggable launcher and all other pages/mobile positioning unchanged. */
 @media(min-width:1100px){.is-billing #ary-assistant-panel:has(#ary-assistant-tour:not([hidden])){left:max(12px,calc((100vw - 1180px)/2))!important;width:310px}}
+/* Keep invoice guide controls directly below the open desktop guide. */
+@media(min-width:1100px) and (min-height:640px){
+  .is-billing:has(#tab-factura[aria-selected="true"]) #ary-assistant-panel:has(#ary-assistant-tour:not([hidden])){
+    top:auto!important;
+    bottom:148px;
+    max-height:calc(100dvh - 248px)!important;
+  }
+  .is-billing:has(#ary-assistant-panel:not([hidden]) #ary-assistant-tour:not([hidden])) #billing-guide-control{
+    position:fixed;
+    left:max(12px,calc((100vw - 1180px)/2));
+    bottom:12px;
+    width:310px;
+    padding:10px;
+    background:white;
+    border:1px solid #edd5e4;
+    border-radius:16px;
+    box-shadow:0 8px 24px #3c123522;
+    z-index:100;
+  }
+}

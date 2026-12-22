@@ -53,6 +53,9 @@ def run():
                 page.locator('#ary-chat > summary').click()
             page.locator('#ary-chat-message').fill('¿Cómo entro a Flotillas?'); page.locator('#ary-chat-send').click()
             expect(page.locator('#ary-chat-log')).to_contain_text('puerto 4443')
+            page.locator('#ary-chat-message').fill('¿Cuántos días tengo para facturar mi ticket?')
+            page.locator('#ary-chat-send').click()
+            expect(page.locator('#ary-chat-log')).to_contain_text('tres días anteriores del mismo mes')
             assert not requests
             page.locator('#ary-chat-consent').check()
             expect(page.locator('#ary-chat-status')).to_contain_text('IA habilitada')

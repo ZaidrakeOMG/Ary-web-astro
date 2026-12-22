@@ -168,7 +168,7 @@
     stopListening(); stopSpeech(); prepareAudioPlayback();
     const filename = name + '-' + index + '.mp3';
     // Prevent iPhone/Safari from reusing the older robotic recordings.
-    const url = '/media/ary-guide-audio/' + filename + '?voice=neural-claude-2';
+    const url = '/media/ary-guide-audio/' + filename + '?voice=neural-claude-3';
     let player;
     try {
       player = new Audio(url);

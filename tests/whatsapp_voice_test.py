@@ -445,16 +445,16 @@ def test_mobile_iphone_uses_real_mp3_without_speechsynthesis(browser):
         assert page.locator('#ary-voice-test').count()==0
         page.locator('#billing-guide-voice').tap()
         assert page.locator('#ary-voice-speak').is_visible()
-        assert '/factura-0.mp3?voice=neural-claude-2' in page.evaluate("mobileAudioCalls.played[0]")
+        assert '/factura-0.mp3?voice=neural-claude-3' in page.evaluate("mobileAudioCalls.played[0]")
         assert page.evaluate('voiceCalls.spoken.length')==0
         assert page.locator('#ary-voice-speak').get_attribute('aria-pressed')=='true'
         page.locator('#ary-assistant-next').tap()
-        assert '/factura-1.mp3?voice=neural-claude-2' in page.evaluate("mobileAudioCalls.played.at(-1)")
+        assert '/factura-1.mp3?voice=neural-claude-3' in page.evaluate("mobileAudioCalls.played.at(-1)")
         assert page.evaluate('mobileAudioCalls.paused')>=1
         # Repeating is still available without extra debug/test buttons.
         page.evaluate("mobilePlayer.onended()")
         page.locator('#ary-voice-speak').tap()
-        assert '/factura-1.mp3?voice=neural-claude-2' in page.evaluate("mobileAudioCalls.played.at(-1)")
+        assert '/factura-1.mp3?voice=neural-claude-3' in page.evaluate("mobileAudioCalls.played.at(-1)")
         assert page.evaluate("mobileAudioCalls.played.length")==3
         assert page.evaluate('voiceCalls.permissionRequests')==0
         assert not any(c['path'].endswith('/solicitudes') for c in calls)

@@ -2,6 +2,12 @@
 
 Sitio corporativo y portal de facturación con una sola identidad visual. La portada, estaciones, servicios, contacto y facturación están construidos con componentes Astro. No se incrusta ni se publica el diseño anterior.
 
+## Plazo de facturación en línea · 22 de diciembre de 2026
+
+El portal cuenta las 72 horas por fecha de compra. Acepta hoy y los tres días anteriores del mismo mes, sin consultar la hora del ticket. El 22 de diciembre acepta del 19 al 22, el 23 acepta del 20 al 23 y el 1 de enero solo acepta el 1 de enero. Las fechas fuera del plazo se canalizan a Facturación.
+
+El calendario usa la fecha del centro de México. La VM del bot debe tener la misma fecha local. El bot vuelve a validar al recibir la solicitud, al recuperarla y antes de timbrar. Conviene actualizar y reiniciar el bot y el portal en la VM antes de publicar Astro en IIS. Si se utiliza el asistente de IA, reinicia su servicio para cargar el nuevo texto.
+
 ## Actualización del 27 de noviembre de 2026 — Régimen Fiscal en altas
 
 El formulario **Alta de cliente** incluye un selector obligatorio `regimen_fiscal`
@@ -21,7 +27,6 @@ expone a la automatización, el bot detiene el guardado sin pulsar Aceptar.
 ## Actualización del 23 de octubre de 2026
 
 - **Facturación:** el bot busca exclusivamente por RFC leído de la constancia fiscal. El nombre/razón social y el domicilio no filtran la selección. Si hay cero o más de un cliente con ese RFC, o Polaris VCL no permite comprobar **todas** las filas, **NO** se pulsa Aceptar ni se timbra; se solicita revisión humana. Las altas siguen exigiendo nombre, calle e idCIF.
-- **Plazo ARY:** el formulario de facturación muestra un aviso destacado de **72 horas desde la compra** y un error cuando la fecha seleccionada está fuera del rango admitido. El API comprueba que la fecha del ticket sea hoy o alguno de los tres días anteriores. Como no se captura la hora de la compra, **esa comprobación no puede garantizar exactamente las 72 horas**; casos próximos al límite deben verificarse con el ticket y personal de ARY.
 - Los cambios del frontend requieren volver a publicar Astro en IIS. Los cambios del lector/selector y la validación del plazo requieren actualizar **y reiniciar el bot** en su VM. No desactives los controles contra RFC duplicados para forzar el timbrado.
 
 ## Actualización del 14 de octubre de 2026

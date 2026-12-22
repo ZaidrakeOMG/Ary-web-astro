@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright, expect
+from ticket_foto_mock import subir_ticket_simulado
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'test-results'
@@ -42,6 +43,8 @@ def launch(browser, route='/facturacion/', width=390, height=844, offline=False)
             if offline:
                 r.fulfill(status=502, content_type='application/json', body=json.dumps({'error': 'Sin conexion en esta prueba'}))
                 return
+        elif endpoint == 'validar-ticket':
+            data = {'folio':'123456'}
         elif endpoint == 'solicitudes':
             body = req.post_data_json
             sent.append(body)
@@ -96,9 +99,10 @@ def fill(page, kind):
         'buffer': b'%PDF-1.4\n' + b'PDF-SINTETICO-EXCLUSIVO-PRUEBAS\n' * 10
     })
     if kind == 'alta':
+        page.locator('#alta-regimen').select_option('601')
         page.locator('#alta-telefono').fill('8711234567')
     else:
-        page.locator('#factura-ticket').fill('12345')
+        subir_ticket_simulado(page, '123456')
         page.locator('#factura-fecha').fill(page.locator('#factura-fecha').get_attribute('max'))
         page.locator('#factura-pago').select_option('EFECTIVO')
     page.locator('#' + kind + '-correo').fill('prueba@example.com')
@@ -203,7 +207,9 @@ def main():
             expect(page.locator('#ary-assistant-launcher')).to_be_visible()
             current = page.locator('#ary-assistant-launcher').bounding_box()
             assert abs(current['x'] - moved['x']) < 5 and abs(current['y'] - moved['y']) < 5, route
-        page.locator('#ary-assistant-launcher').click()
+        # Facturación puede haber abierto ya la guía automática en escritorio.
+        if page.locator('#ary-assistant-panel').is_hidden():
+            page.locator('#ary-assistant-launcher').click()
         expect(page.locator('#ary-assistant-panel')).to_be_visible()
         page.goto(BASE + '/empresa/', wait_until='networkidle')
         expect(page.locator('#ary-assistant-panel')).to_be_visible()

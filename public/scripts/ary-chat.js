@@ -125,6 +125,9 @@
     if (/idcif|constancia/.test(q)) return 'Para facturar si ya estás registrado, escribe tu RFC dos veces o adjunta tu constancia fiscal PDF (máximo 2 MB). Para el alta se requiere el PDF original del SAT con idCIF. No escribas esos datos en este chat.';
     if (/alta|registr/.test(q)) return 'Abre “Guía de alta”. Te acompaña para elegir la estación, completar el formulario y revisar tus datos. La solicitud y su confirmación se realizan en el portal, nunca desde este chat.';
     if (/estado|referencia|llego|recib|seguimiento/.test(q)) return 'Consulta el avance con tu referencia y “Actualizar estado” en el portal de facturación. Una referencia no significa que tu factura ya esté emitida. No puedo consultar trámites desde este chat.';
+    if (/72\s*h/.test(q) || (/factur|ticket/.test(q) && /plazo|fecha|dias?|horas?|cuanto tiempo|hasta cuando|vence/.test(q))) {
+      return 'El plazo de 72 horas se cuenta por fecha de compra. Puedes solicitar tu factura en línea con tickets de hoy y de los tres días anteriores del mismo mes, sin importar la hora. Si tu fecha queda fuera, consulta a Atención ARY.';
+    }
     if (/factur|ticket|cfdi/.test(q)) return 'Abre “Guía de factura”. Elige la estación de tu ticket y revisa los campos del portal. Si aún no estás registrado, comienza con “Guía de alta”. No puedo emitir facturas ni decidir por ti el uso de CFDI.';
     if (/estacion|direccion|ubic|cerca/.test(q)) return 'En “Estaciones” de la cabecera puedes consultar las ubicaciones y abrir las rutas. No tengo tu ubicación ni información de tráfico en tiempo real.';
     if (/precio|costo|litro|promoc|credito|horario/.test(q)) return 'Para precios, promociones, horarios o condiciones de crédito vigentes, consulta al equipo ARY desde “Atención ARY”. No tengo datos en tiempo real y no quiero darte información incorrecta.';

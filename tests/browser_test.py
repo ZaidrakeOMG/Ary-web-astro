@@ -54,7 +54,7 @@ class API:
             if self.scenario == "offline": return {"status": 502, "data": {"error": "Servidor de prueba no disponible"}}
             return {"status": 200, "data": dict(CATALOG, csrf="MOCK-CSRF-NOT-PRODUCTION", modo_seguro=self.safe, aceptando=self.scenario != "paused")}
         if endpoint == "validar-ticket":
-            return {"status": 200, "data": {"folio": "12345"}}
+            return {"status": 200, "data": {"folio": "123456"}}
         if endpoint == "solicitudes":
             self.receipt = {"tipo": body["tipo"], "referencia": "ARY-DEMO-0001", "seguimiento": "MOCK-TRACK-ONLY", "estado": "ALTA_CONFIRMADA" if body["tipo"] == "ALTA" else "ENVIO_SOLICITADO", "modo_seguro": self.safe, "mensaje": "Simulacion de navegador"}
             count = len([c for c in self.calls if c["url"].endswith("/solicitudes")])
@@ -132,9 +132,10 @@ def fill(page, kind="alta"):
         'buffer': b'%PDF-1.4\n' + b'ARCHIVO-SIMULADO-EXCLUSIVO-PRUEBA\n' * 9
     })
     if kind == 'alta':
+        page.locator('#alta-regimen').select_option('601')
         page.locator('#alta-telefono').fill('8711234567')
     else:
-        subir_ticket_simulado(page, '12345')
+        subir_ticket_simulado(page, '123456')
         page.locator('#factura-fecha').fill(page.locator('#factura-fecha').get_attribute('max'))
         page.locator('#factura-pago').select_option('EFECTIVO')
     page.locator('#'+kind+'-correo').fill('prueba@example.com')
@@ -142,11 +143,43 @@ def fill(page, kind="alta"):
     page.locator('#form-'+kind+' input[name=confirmado]').check()
 
 
+def check_ticket_dates(browser):
+    api = API()
+    page = launch_page(browser, api=api)
+    campo = page.locator('#factura-fecha')
+    aviso = page.locator('#factura-plazo-aviso')
+
+    def actualizar(instante):
+        page.clock.set_fixed_time(instante)
+        page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+
+    for hora in ('00:01', '23:59'):
+        actualizar(f'2026-12-22T{hora}:00-06:00')
+        assert campo.get_attribute('min') == '2026-12-19'
+        assert campo.get_attribute('max') == '2026-12-22'
+        expect(aviso).to_contain_text('19/12/2026 al 22/12/2026')
+        for dia in range(18, 24):
+            campo.fill(f'2026-12-{dia}')
+            assert campo.evaluate('e => e.validity.valid') == (19 <= dia <= 22)
+    campo.fill('2026-12-19')
+    actualizar('2026-12-23T00:00:00-06:00')
+    assert campo.input_value() == '2026-12-19' and not campo.evaluate('e => e.validity.valid')
+    assert campo.get_attribute('min') == '2026-12-20'
+    actualizar('2027-01-01T08:00:00-06:00')
+    assert campo.get_attribute('min') == campo.get_attribute('max') == '2027-01-01'
+    campo.fill('2026-12-31')
+    assert not campo.evaluate('e => e.validity.valid')
+    campo.fill('2027-01-01')
+    assert campo.evaluate('e => e.validity.valid') and not api.sent
+    finish(page, 'validation:ticket-por-fecha-y-cambio-de-mes')
+
+
 def main():
     with sync_playwright() as p:
         kwargs={"headless":True}
         if os.getenv('CHROMIUM_PATH'): kwargs['executable_path']=os.environ['CHROMIUM_PATH']
         b=p.chromium.launch(**kwargs)
+        check_ticket_dates(b)
         # 13 routes x 8 sizes, including small Android and landscape.
         routes=[] if os.getenv('ARY_FAST') else ['/','/estaciones/','/facturacion/','/empresa/','/servicios/','/productos/','/contacto/','/credito/','/consejos/','/privacidad/','/error/','/gracias/','/404.html']
         for width,height in [(320,740),(360,800),(390,844),(412,915),(768,1024),(844,390),(1280,900),(1440,1060)]:
@@ -189,11 +222,14 @@ def main():
         # Success pathways, exact unchanged operational request fields and security headers.
         for kind in ['alta','factura']:
             api=API();page=launch_page(b,api=api);fill(page,kind)
+            if kind=='factura':
+                page.clock.set_fixed_time('2026-12-22T23:59:00-06:00')
+                page.locator('#factura-fecha').fill('2026-12-19')
             assert page.locator('#'+kind+'-constancia').evaluate('e=>e.files.length')==1
             page.locator('#form-'+kind+' .submit').click()
             if kind=='factura':
                 expect(page.locator('#reviewDialog')).to_be_visible();assert len(api.sent)==0
-                assert '12345' in page.locator('#reviewGrid').inner_text()
+                assert '123456' in page.locator('#reviewGrid').inner_text()
                 page.locator('#reviewConfirm').click()
             expect(page.locator('#receipt')).to_be_visible()
             assert len(api.sent)==1
@@ -202,7 +238,8 @@ def main():
             assert 'rfc' not in call['body'] and 'idcif' not in call['body']
             assert 'constancia_archivo' not in call['body']
             if kind=='factura':
-                assert call['body']['ticket']=='12345'
+                assert call['body']['ticket']=='123456'
+                assert call['body']['fecha_ticket']=='2026-12-19'
                 assert len(call['body']['foto_ticket'])>1000
                 assert 'foto_archivo' not in call['body']
             assert call['body']['constancia_pdf'].startswith('JVBERi')
