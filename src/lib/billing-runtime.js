@@ -459,6 +459,10 @@
       state.msg = data.mensaje; state.error = true;
     }
     if(data.tipo === 'FACTURA' && state.error && data.mensaje) state.msg = data.mensaje;
+    if(data.tipo === 'ALTA' && data.estado === 'REVISION_REQUERIDA'){
+      state.title = data.codigo_cliente === 'RFC_YA_REGISTRADO' ? 'RFC ya registrado' : 'Revisión de alta';
+      state.msg = data.mensaje || 'Conserva tu referencia y consulta a ARY antes de repetir el registro.';
+    }
     const card=$('progressCard'), bar=$('progressBar'), track=$('progressTrack'), result=$('finalResult');
     $('progressTitle').textContent=state.title;
     $('progressPercent').textContent=state.pct+'%'; $('progressMessage').textContent=state.msg;

@@ -61,6 +61,9 @@ class API:
             if self.scenario == "retry" and count == 1: return {"status": 500, "data": {"error": "Recepcion incierta simulada"}}
             if self.scenario == "reject": return {"status": 400, "data": {"error": "Datos rechazados en simulacion"}}
             if self.scenario == "review": self.receipt["estado"] = "REVISION_REQUERIDA"
+            if self.scenario == "rfc_duplicado":
+                self.receipt.update(estado="REVISION_REQUERIDA", codigo_cliente="RFC_YA_REGISTRADO",
+                                    mensaje="Ya existe un cliente con ese RFC. No se creó otro registro.")
             if self.scenario in ("no_registro", "sin_regimen", "verificacion"):
                 self.receipt["estado"] = "REVISION_REQUERIDA"
                 self.receipt["codigo_cliente"] = ("CLIENTE_NO_REGISTRADO" if self.scenario == "no_registro"
@@ -277,6 +280,16 @@ def main():
         assert body['codigo_postal']=='01234' and body['razon_social']=='EMPRESA DEMO' and 'constancia_pdf' not in body
         finish(page,'alta:datos-manuales-sin-pdf')
 
+        api=API("rfc_duplicado",safe=False);page=launch_page(b,api=api);fill(page,'alta')
+        page.locator('#form-alta .submit').click()
+        expect(page.locator('#progressTitle')).to_have_text('RFC ya registrado')
+        expect(page.locator('#progressMessage')).to_contain_text('No se creó otro registro')
+        expect(page.locator('#receiptMessage')).to_contain_text('Ya existe un cliente')
+        expect(page.locator('#progressPercent')).to_have_text('100%')
+        page.locator('#refreshStatus').click()
+        expect(page.locator('#refreshStatus')).to_be_enabled()
+        assert len(api.sent)==1
+        finish(page,'alta:rfc-duplicado-sin-reenvio')
 
         # Documento obligatorio; sin PDF no debe transmitirse solicitud.
         api=API();page=launch_page(b,api=api);fill(page,'factura')
