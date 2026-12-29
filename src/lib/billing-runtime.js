@@ -426,7 +426,7 @@
   const PHONE_DISPLAY = '871 165 1404';
   const PHONE_LINK = 'tel:+528711651404';
   const PROGRESS = {
-    EN_COLA:{pct:18,title:'Solicitud registrada',msg:'El bot atenderá automáticamente este trámite cuando Polaris esté libre. No es necesario volver a enviar el ticket.'},
+    EN_COLA:{pct:18,title:'Solicitud recibida',msg:'Estamos esperando disponibilidad para atender tu solicitud. Si no puede iniciarse, se mostrará un error y podrás volver a intentarlo.'},
     EJECUTANDO:{pct:68,title:'Generando tu factura…',msg:'Estamos procesando tu solicitud. No cierres esta página.'},
     PREPARADA_FACTURA:{pct:82,title:'Prueba preparada',msg:'La prueba quedó preparada sin emitir una factura.',warning:true},
     PREPARADA_ALTA:{pct:82,title:'Alta preparada',msg:'Tu alta está preparada y pendiente de confirmación.'},
@@ -463,9 +463,12 @@
       state.title = data.codigo_cliente === 'RFC_YA_REGISTRADO' ? 'RFC ya registrado' : 'Revisión de alta';
       state.msg = data.mensaje || 'Conserva tu referencia y consulta a ARY antes de repetir el registro.';
     }
+    const noAtendida = data.codigo_cliente === 'SOLICITUD_NO_ATENDIDA';
+    if(noAtendida){state.title='No se pudo iniciar';state.msg=data.mensaje;state.error=true;}
+    $('newRequest').textContent = state.error ? 'Intentar nuevamente / nuevo trámite' : 'Iniciar un trámite diferente';
     const card=$('progressCard'), bar=$('progressBar'), track=$('progressTrack'), result=$('finalResult');
     $('progressTitle').textContent=state.title;
-    $('progressPercent').textContent=state.pct+'%'; $('progressMessage').textContent=state.msg;
+    $('progressPercent').textContent=TERMINAL.has(data.estado)?state.pct+'%':'En curso'; $('progressMessage').textContent=state.msg;
     bar.style.width=state.pct+'%'; track.setAttribute('aria-valuenow',String(state.pct));
     bar.classList.toggle('loading',!TERMINAL.has(data.estado));
     card.dataset.result=state.error ? 'error' : state.warning ? 'warning' : TERMINAL.has(data.estado) ? 'success' : '';
@@ -488,7 +491,7 @@
       const link=document.createElement('a'); link.href=PHONE_LINK; link.textContent=PHONE_DISPLAY;
       result.append(strong,text,link,document.createTextNode('.'));
     }
-    if(data.tipo === 'FACTURA' && (state.error || data.estado === 'YA_FACTURADO')) showWhatsApp(result, data, data.mensaje || state.msg);
+    if(data.tipo === 'FACTURA' && !noAtendida && (state.error || data.estado === 'YA_FACTURADO')) showWhatsApp(result, data, data.mensaje || state.msg);
   }
   function renderReceipt(data) {
     $('tabs').hidden = true; $('panel-factura').hidden = true; $('panel-alta').hidden = true;
@@ -525,14 +528,19 @@
     catch (_) { const range=document.createRange();range.selectNodeContents($('receiptRef'));const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);$('copyReference').textContent='Seleccionado'; }
   });
   $('newRequest').addEventListener('click', () => {
-    if(!window.confirm('Conserva tu referencia. No vuelvas a enviar el mismo ticket o la misma alta pendiente. ¿Iniciar un trámite diferente?')) return;
+    const failed = lastReceipt && ['REVISION_REQUERIDA','REVISION_CERRADA','ESPERANDO_DATOS','CANCELADA'].includes(lastReceipt.estado);
+    const kind = failed && lastReceipt.tipo === 'ALTA' ? 'alta' : 'factura';
+    const prompt = failed
+      ? 'Conserva tu referencia. Puedes corregir tus datos o hacer un nuevo intento; Polaris comprobará el estado del trámite. ¿Continuar?'
+      : 'Conserva tu referencia. No vuelvas a enviar el mismo ticket o la misma alta mientras esté en curso. ¿Iniciar un trámite diferente?';
+    if(!window.confirm(prompt)) return;
     if(poll) clearTimeout(poll); receipt=null; storage.remove('ary_portal_seguimiento');
     fotoSecuencia++; ticketFoto=null; estadoFoto('El código de barras se leerá automáticamente.'); $('factura-ticket').value='';
     ['factura','alta'].forEach(kind => { const form=$('form-'+kind);form.reset();form.querySelector('fieldset').disabled=false;$('error-'+kind).hidden=true; });
     snapshots={factura:null,alta:null};assistanceSnapshot=null;lastReceipt=null;reviewApproved=false;ids={factura:id(),alta:id()};
     document.querySelectorAll('#error-factura .ary-whatsapp,#statusError .ary-whatsapp,#finalResult .ary-whatsapp').forEach(el=>el.remove());
     configureTicketDate();
-    setCatalogs(INITIAL);applyFacturaProfile();applySavedPDF();$('receipt').hidden=true;$('tabs').hidden=false;selectTab('factura',true);
+    setCatalogs(INITIAL);applyFacturaProfile();applySavedPDF();$('receipt').hidden=true;$('tabs').hidden=false;selectTab(kind,true);
   });
   $('reviewBack').addEventListener('click', () => { reviewApproved=false; $('reviewDialog').close(); });
   $('reviewConfirm').addEventListener('click', () => { reviewApproved=true; $('reviewDialog').close(); $('form-factura').requestSubmit(); });
