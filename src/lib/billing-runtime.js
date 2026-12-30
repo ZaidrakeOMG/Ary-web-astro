@@ -561,7 +561,7 @@
     setTimeout(() => { button.textContent = 'Borrar datos recordados en este dispositivo'; }, 2400);
   });
 
-  // La foto se convierte a JPEG en el dispositivo; no se persiste en localStorage.
+  // Conservar fotos compatibles; solo reducir/comprimir si hace falta. No persistir en localStorage.
   let ticketFoto = null;
   let fotoSecuencia = 0;
   function estadoFoto(mensaje, state='idle') {
@@ -585,6 +585,11 @@
         img.onload=resolve; img.onerror=()=>reject(new Error('No se pudo abrir la imagen. Usa JPG o toma otra foto.'));
         img.src=source;
       });
+      // Evitar una segunda compresión JPEG: puede borrar los puntos del FOLIO.
+      const original=source.match(/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/i);
+      if(original && file.size<=3*1024*1024 && original[1].length<=4*1024*1024
+          && img.naturalWidth>0 && img.naturalHeight>0
+          && Math.max(img.naturalWidth,img.naturalHeight)<=2200) return original[1];
       const scale=Math.min(1,2200/Math.max(img.naturalWidth,img.naturalHeight));
       const canvas=document.createElement('canvas');
       canvas.width=Math.round(img.naturalWidth*scale);

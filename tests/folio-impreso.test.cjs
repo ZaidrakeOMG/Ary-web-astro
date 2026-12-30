@@ -10,7 +10,7 @@ const template=fs.readFileSync(path.join(root,'src/pages/facturacion.astro'),'ut
 const start=runtime.indexOf('  let ticketFoto = null;');
 const end=runtime.indexOf('  const MAX_CONSTANCIA=',start);
 assert.ok(start>=0 && end>start,'photo runtime found');
-function harness(response) {
+function harness(response, {width=900,height=400,type="image/jpeg",size=3000}={}) {
   const calls=[];
   const fields={
     'factura-foto-estado':{textContent:'',dataset:{}},
@@ -18,17 +18,18 @@ function harness(response) {
     'error-factura':{hidden:false},
     'factura-foto-ticket':{addEventListener(name,callback){this.callback=callback;}},
   };
-  const file={type:'image/jpeg',size:3000};
+  const file={type,size};
   const encoded='A'.repeat(2000);
+  const compressed='B'.repeat(1600);
   class FileReader {
-    readAsDataURL(){this.result='data:image/jpeg;base64,'+encoded;this.onload();}
+    readAsDataURL(){this.result='data:'+type+';base64,'+encoded;this.onload();}
   }
   class Image {
-    constructor(){this.naturalWidth=900;this.naturalHeight=400;}
+    constructor(){this.naturalWidth=width;this.naturalHeight=height;}
     set src(value){this.onload();}
   }
   const canvas={getContext(){return {fillRect(){},drawImage(){}};},
-    toDataURL(){return 'data:image/jpeg;base64,'+encoded;}};
+    toDataURL(){return 'data:image/jpeg;base64,'+compressed;}};
   const context=vm.createContext({
     $:id=>fields[id], FileReader, Image, ready:true, reviewApproved:false,
     document:{createElement(){return canvas;}},
@@ -36,7 +37,7 @@ function harness(response) {
   });
   vm.runInContext(runtime.slice(start,end)+'\n globalThis.getTicket=()=>ticketFoto;',context);
   const change=()=>fields['factura-foto-ticket'].callback({currentTarget:{files:[file]}});
-  return {fields,calls,encoded,change,file,context};
+  return {fields,calls,encoded,compressed,change,file,context};
 }
 
 test('ticket sin barra: rellena el folio detectado, conserva ceros y muestra el origen',async()=>{
@@ -74,4 +75,20 @@ test('aviso antes del formulario e indicación para fotografiar FOLIO sin barras
   const ayuda=template.match(/id="factura-foto-ayuda">([^<]*)<\/small>/);
   assert.match(ayuda[1],/FOLIO/);
   assert.match(template.match(/<input\b[^>]*id="factura-ticket"[^>]*>/)[0],/readonly/);
+});
+
+test('preserva exactamente los bytes de una foto pequeña de impresión matricial',async()=>{
+  for(const type of ['image/webp','image/png','image/jpeg']){
+    const h=harness({folio:'0008430573',lectura:'folio_impreso'},{type,width:480,height:202});
+    await h.change();
+    assert.equal(h.calls[0].body.foto_ticket,h.encoded);
+  }
+});
+
+test('reduce una foto grande que supera el tamaño permitido',async()=>{
+  for(const opts of [{width:3800,height:1800},{size:4*1024*1024}]){
+    const h=harness({folio:'0008430573'},opts);
+    await h.change();
+    assert.equal(h.calls[0].body.foto_ticket,h.compressed);
+  }
 });
