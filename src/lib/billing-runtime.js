@@ -571,8 +571,7 @@
   }
   function actualizarFotoEstacion() {
     const estacion=$('factura-estacion').value;
-    ++fotoSecuencia;
-    ticketFoto=null;
+    fotoSecuencia++; ticketFoto=null;
     reviewApproved=false;
     $('factura-ticket').value='';
     $('factura-foto-ticket').value='';
