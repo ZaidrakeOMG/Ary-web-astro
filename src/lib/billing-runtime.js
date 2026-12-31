@@ -535,12 +535,11 @@
       : 'Conserva tu referencia. No vuelvas a enviar el mismo ticket o la misma alta mientras esté en curso. ¿Iniciar un trámite diferente?';
     if(!window.confirm(prompt)) return;
     if(poll) clearTimeout(poll); receipt=null; storage.remove('ary_portal_seguimiento');
-    fotoSecuencia++; ticketFoto=null; estadoFoto('El código de barras o el FOLIO se leerá automáticamente.'); $('factura-ticket').value='';
     ['factura','alta'].forEach(kind => { const form=$('form-'+kind);form.reset();form.querySelector('fieldset').disabled=false;$('error-'+kind).hidden=true; });
     snapshots={factura:null,alta:null};assistanceSnapshot=null;lastReceipt=null;reviewApproved=false;ids={factura:id(),alta:id()};
     document.querySelectorAll('#error-factura .ary-whatsapp,#statusError .ary-whatsapp,#finalResult .ary-whatsapp').forEach(el=>el.remove());
     configureTicketDate();
-    setCatalogs(INITIAL);applyFacturaProfile();applySavedPDF();$('receipt').hidden=true;$('tabs').hidden=false;selectTab(kind,true);
+    setCatalogs(INITIAL);applyFacturaProfile();applySavedPDF();actualizarFotoEstacion();$('receipt').hidden=true;$('tabs').hidden=false;selectTab(kind,true);
   });
   $('reviewBack').addEventListener('click', () => { reviewApproved=false; $('reviewDialog').close(); });
   $('reviewConfirm').addEventListener('click', () => { reviewApproved=true; $('reviewDialog').close(); $('form-factura').requestSubmit(); });
@@ -553,6 +552,7 @@
     for(const kind of ['factura','alta']){$(kind+'-constancia').value='';$('form-'+kind).elements.correo.value='';$('form-'+kind).elements.correo_confirmacion.value='';}
     $('alta-estacion').value='';$('alta-regimen').value='';$('alta-telefono').value='';syncPDF();
     for (const id of ['factura-estacion','factura-pago']) $(id).value = '';
+    actualizarFotoEstacion();
     $('factura-uso').value = 'G03';
     $('factura-correo').value = '';
     $('factura-confirmacion').value = '';
@@ -569,9 +569,27 @@
     box.textContent=mensaje;
     box.dataset.state=state;
   }
+  function actualizarFotoEstacion() {
+    const estacion=$('factura-estacion').value;
+    ++fotoSecuencia;
+    ticketFoto=null;
+    reviewApproved=false;
+    $('factura-ticket').value='';
+    $('factura-foto-ticket').value='';
+    $('factura-foto-ticket').disabled=!estacion;
+    $('factura-foto-ayuda').textContent=!estacion
+      ? 'Elige dónde cargaste. Solo ARY IV permite fotografiar el FOLIO de un ticket sin barras.'
+      : estacion==='ARY IV'
+        ? 'Fotografía el código de barras completo. Si tu ticket de ARY IV no tiene barras, enfoca FOLIO y todos sus números. Deja fuera el dígito verificador.'
+        : 'Fotografía el código de barras completo de frente. Deja espacio a ambos lados y evita reflejos.';
+    estadoFoto(estacion ? 'Usa el ticket original y revisa la fecha antes de enviarlo.' : 'Selecciona primero la estación.');
+  }
+  $('factura-estacion').addEventListener('change',actualizarFotoEstacion);
+  actualizarFotoEstacion();
+
   async function fotoAData(file) {
     if(!file || !String(file.type||'').startsWith('image/') || file.size>15*1024*1024 || file.size<1000)
-      throw new Error('Selecciona una foto del ticket: código de barras o FOLIO (máximo 15 MB antes de comprimir).');
+      throw new Error('Selecciona una foto del ticket de hasta 15 MB.');
     // Usar data: (permitido por la CSP de IIS) en vez de blob:.
     const source=await new Promise((resolve,reject)=>{
       const reader=new FileReader();
@@ -610,25 +628,29 @@
   $('factura-foto-ticket').addEventListener('change', async event => {
     const selected=event.currentTarget.files?.[0];
     const actual=++fotoSecuencia;
+    const estacion=$('factura-estacion').value;
     ticketFoto=null;reviewApproved=false;
     $('factura-ticket').value='';
-    if(!selected){estadoFoto('Toma una foto del código de barras o, si no tiene, de la palabra FOLIO y su número.');return;}
-    estadoFoto('Leyendo el código de barras o el folio impreso…','loading');
+    if(!estacion){estadoFoto('Selecciona primero la estación.','error');return;}
+    if(!selected){estadoFoto('Selecciona una foto del ticket.');return;}
+    estadoFoto(estacion==='ARY IV' ? 'Leyendo las barras o el folio impreso…' : 'Leyendo el código de barras…','loading');
     try {
       if(!ready) throw new Error('Sin conexión con el bot de facturación. Intenta cuando el portal esté conectado.');
       const encoded=await fotoAData(selected);
-      if(actual!==fotoSecuencia)return;
-      const result=await call('/validar-ticket',{foto_ticket:encoded,modo_ticket:'codigo_barras'});
-      if(actual!==fotoSecuencia)return;
+      if(actual!==fotoSecuencia || estacion!==$('factura-estacion').value)return;
+      const result=await call('/validar-ticket',{estacion,foto_ticket:encoded,modo_ticket:'codigo_barras'});
+      if(actual!==fotoSecuencia || estacion!==$('factura-estacion').value)return;
       if(!/^[0-9]{6,20}$/.test(result.folio||'')) throw new Error('El folio no fue reconocido. Sube una foto más legible.');
-      ticketFoto={folio:result.folio,base64:encoded,archivo:selected};
+      if(estacion!=='ARY IV' && result.lectura) throw new Error('Esta estación requiere un código de barras legible. Vuelve a tomar la foto.');
+      if(result.lectura==='groq_no_verificada') throw new Error('No se confirmó el folio. Vuelve a tomar la foto.');
+      ticketFoto={estacion,folio:result.folio,base64:encoded,archivo:selected};
       $('factura-ticket').value=result.folio;
-      const origen=result.lectura==='folio_impreso' ? 'Folio impreso leído: ' : 'Código leído. Folio: ';
+      const origen=result.lectura ? 'Folio impreso leído — ' : 'Código de barras leído — folio ';
       estadoFoto(origen+result.folio+'. Verifica que coincida con tu ticket y confirma estación y fecha antes de continuar.','ok');
       $('error-factura').hidden=true;
     } catch(error) {
-      if(actual!==fotoSecuencia)return;
-      estadoFoto(error.name==='AbortError' ? 'La lectura tardó demasiado. Acércate al código de barras o al FOLIO y vuelve a intentarlo.' : error.message,'error');
+      if(actual!==fotoSecuencia || estacion!==$('factura-estacion').value)return;
+      estadoFoto(error.name==='AbortError' ? 'La lectura tardó demasiado. Acércate al ticket y vuelve a intentarlo.' : error.message,'error');
       $('factura-ticket').value='';
     }
   });
@@ -658,8 +680,8 @@
       if(kind==='factura') configureTicketDate();
       syncPDF();
       if(!form.reportValidity()) return;
-      if(kind==='factura' && (!ticketFoto || ticketFoto.archivo!==$('factura-foto-ticket').files?.[0] || $('factura-ticket').value!==ticketFoto.folio)) {
-        formError(kind,'Primero sube una foto clara del código de barras o de la palabra FOLIO con su número y espera a que se lea.'); return;
+      if(kind==='factura' && (!ticketFoto || ticketFoto.estacion!==$('factura-estacion').value || ticketFoto.archivo!==$('factura-foto-ticket').files?.[0] || $('factura-ticket').value!==ticketFoto.folio)) {
+        formError(kind,'Sube una foto clara del ticket de la estación seleccionada y espera a que se lea.'); return;
       }
       const values=Object.fromEntries(new FormData(form).entries());
       if(kind==='alta' && !regimenAltaValido(values.regimen_fiscal)) {
@@ -721,7 +743,7 @@
       csrf=data.csrf;serverSafe=data.modo_seguro===true;
       $('alta-identidad').querySelector('option[value=manual]').disabled=data.alta_rfc_manual!==true;
       if(data.alta_rfc_manual!==true)$('alta-identidad').value='pdf';
-      setCatalogs(data);applyFacturaProfile();applySavedPDF();ready=data.aceptando===true;
+      setCatalogs(data);applyFacturaProfile();applySavedPDF();actualizarFotoEstacion();ready=data.aceptando===true;
       $('modeBanner').hidden=!data.modo_seguro;
       $('connection').textContent=ready ? 'Conectado al portal' : 'Recepción pausada';$('connection').dataset.state=ready?'ok':'error';
       document.querySelectorAll('.submit').forEach(button => button.disabled=!ready);

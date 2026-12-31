@@ -31,8 +31,9 @@ Las fotografías se procesan en memoria durante la petición y no se persisten c
 
 ## Nuevo modo: foto solo del código de barras
 
-- La página envía `modo_ticket: "codigo_barras"` a la misma ruta `/validar-ticket` y lo vuelve a incluir en `/solicitudes`.
-- El bot utiliza `analizar_codigo_barras_foto`: primero intenta decodificar CODE39/CODE128 sin OCR, preservando ceros iniciales. Si la foto incluye el ticket completo y el lector no encuentra las barras, prioriza el número grande junto a `FOLIO` y deja el texto pequeño bajo las barras como respaldo. Rechaza ausencia o múltiples códigos contradictorios.
+- Elige primero la estación. La web incluye `estacion` en la consulta a `/validar-ticket` y en el envío a `/solicitudes`. Al cambiar de estación se descartan la foto, el folio y cualquier lectura pendiente.
+- Solo ARY IV (5522) permite el folio impreso si el ticket no tiene barras. Las demás estaciones, incluido Servicio Apache, exigen decodificar las barras. Si falla la lectura, se pide otra foto.
+- El bot conserva los ceros iniciales y rechaza códigos contradictorios. Para CODE39 de diez dígitos también compara varias filas de la imagen.
 - En el envío final, vuelve a decodificar exactamente la misma foto y compara el folio para evitar cambios manuales.
 - La API anterior de fotografía completa (`modo_ticket` ausente o `ticket_completo`) se conserva para clientes que aún no actualizan el sitio.
 - **Limitación:** el código de barras no acredita que el ticket sea original, su fecha ni el producto/importe. La declaración del usuario, la validación de fecha, los controles de duplicidad y las verificaciones en Polaris siguen siendo indispensables. No interpretar la prelectura como comprobación del ticket real.
